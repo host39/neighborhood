@@ -32,7 +32,7 @@ export const EnrollCard: FC = () => {
         clearToken();
         offerPassword(session.password);
         navigate(path.home, { replace: true });
-        storeToken(session.token);
+        storeToken(session.token, username);
       });
     }
   };

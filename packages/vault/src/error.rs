@@ -12,6 +12,8 @@ pub enum Failure {
     MissingWay,
     #[error("Open the conversation again.")]
     ClosedGroup,
+    #[error("This message is not from the person that the server names.")]
+    OtherPeople,
 }
 
 impl Failure {
@@ -26,6 +28,7 @@ impl Failure {
             Self::Json(_) => "NOT_UNDERSTOOD",
             Self::MissingWay => "WAY_MISSING",
             Self::ClosedGroup => "GROUP_CLOSED",
+            Self::OtherPeople => "SENDER_FORGED",
         }
     }
 }

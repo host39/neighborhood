@@ -15,10 +15,11 @@ Everything else in this app is written for somebody other than its author. Admin
 - **The text of a message is encrypted on the sender's device and only opens on the two people's devices.** The server refuses plain text. It still knows who wrote to whom, when, whether it was read, and roughly how long it was, in steps of 256 bytes.
 - **A conversation uses a group of rsauth with exactly its two people, both as managers.** Each message names its group and the key that sealed it. The server takes it only when both people hold that key now. The sender's device also checks that nobody else is in the group.
 - **A group is never changed.** When one of the two has another key, or left, the next message starts a new group. Messages in the old one stay readable for whoever has its key.
-- **The message's id, sender and recipient are sealed into the text.** The server can hold a message back or show it again, but cannot change it, turn it around or put it in another conversation.
+- **The message's id, sender and recipient are sealed into the text.** The server can hold a message back or show it again, but cannot change it, turn it around or put it in another conversation. The reader's device checks that a message is between the two people of the conversation, and that nobody else is in its group.
 - **A neighbor's first key is accepted when the conversation starts, and shown as not compared yet.** Both see the same 30 digits for each key and can compare them in person. **A changed key stops the conversation** until the person accepts it, and the app says what it can mean.
 - **Without encryption set up, a person can do everything but write and receive messages.** Neighbors see that this person does not have messages set up yet. There is no plain fallback.
 - **The password and a recovery key unlock the account's key.** An administrator can reset a password, but not read messages with it: the new password unlocks nothing until the person enters the recovery key once.
+- **A browser remembers which accounts have messages set up**, by the username the person typed, and keeps that after signing out. When the server says otherwise, or names somebody else for the session, the app stops and says so. A device never starts a new list of accepted keys for an account that had one.
 - **Reporting abuse is the reader's choice.** Nobody else can read messages, so the person who got one copies it into a help desk ticket. The administrators see what the reporter shows them and nothing else. Blocking works without them.
 - **The vault is always on in the server.** It is not a setting, because messages do not work without it.
 - **Bills, tickets, passes, visitors and posts stay readable for the server.** The people who run the community work with them.
@@ -36,6 +37,22 @@ Everything else in this app is written for somebody other than its author. Admin
 - A report cannot be proven: both people hold the same key, so either could have written a text.
 - Whoever controls the server can serve a changed web app, as with every web app. It can also hand out a wrong key for a first conversation, which only comparing the codes shows.
 - Messages cannot be searched on the server.
+- Names and usernames of neighbors, and the times of messages, are what the server says. A link for a new password also takes the username from the server.
+- A browser that never saw the account cannot know that messages were set up before.
+- When somebody sets messages up and the browser closes before it sent the sharing key, only that browser can finish.
+
+## Security Review
+
+A review in December 2026 looked at what a dishonest server can reach.
+
+| Finding | Severity | Now |
+| --- | --- | --- |
+| A neighbor who works with the server could write messages in the name of another neighbor | High | A message only opens when its sender and recipient are the only people in its group |
+| The server could show a real message in the conversation with somebody else | Medium | The device compares the two people with the conversation |
+| The server could make a browser forget the neighbors' accepted keys, by naming another account id or saying that there are none, and then hand out keys of its own | High | The browser goes by the typed username, and refuses to start a new list for an account that had one |
+| A browser that had not unlocked the messages took it for true that they were never set up | Medium | It remembers every account it saw with messages |
+| With a key kept in the browser, the server could go back to an earlier vault | Low | The browser refuses it |
+| A key kept in the browser could stay after signing out, when the server said that the person has no home | Low | Signing out always removes it |
 
 ## Alternatives Considered
 

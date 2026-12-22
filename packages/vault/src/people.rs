@@ -194,10 +194,93 @@ impl People {
         envelope: &Envelope,
     ) -> Result<String, Failure> {
         let group = self.groups.get(group).ok_or(Failure::ClosedGroup)?;
+        // Anybody in the group can seal under any name, so nobody else may be in it.
+        let members = &group.header().members;
+        if members.len() != 2
+            || ![sender, recipient]
+                .iter()
+                .all(|person| members.iter().any(|member| member.account == *person))
+        {
+            return Err(Failure::OtherPeople);
+        }
         let kind = direction(sender, recipient);
         let content: Content = group
             .key(&envelope.kid)?
             .open_value(LABEL, &kind, id, envelope)?;
         Ok(content.text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rsauth::vault::GroupChange;
+
+    use super::*;
+
+    const ANN: &str = "00000000-0000-4000-8000-000000000001";
+    const BOB: &str = "00000000-0000-4000-8000-000000000002";
+    const EVE: &str = "00000000-0000-4000-8000-000000000003";
+    const MESSAGE: &str = "00000000-0000-4000-8000-000000000004";
+
+    /// Lets `reader` open the conversation that `writer` starts with them.
+    fn conversation(writer: &mut People, reader: &mut People) -> String {
+        let key = |people: &People| write(&people.identity.public()).expect("a key");
+        let (writer_id, reader_id) = (
+            writer.identity.account().to_owned(),
+            reader.identity.account().to_owned(),
+        );
+        writer
+            .accept(&reader_id, &key(reader), false)
+            .expect("accepted");
+        reader
+            .accept(&writer_id, &key(writer), false)
+            .expect("accepted");
+        let (group, body) = writer
+            .create_group(&reader_id, &key(reader))
+            .expect("a group");
+        let change: GroupChange = read(&body).expect("a change");
+        let grant = change
+            .grants
+            .iter()
+            .find(|grant| grant.account == reader_id)
+            .expect("a grant");
+        let state = serde_json::json!({
+            "headers": [{ "header": change.header, "signature": change.signature }],
+            "grant": grant.sealed,
+            "past": [],
+            "members": [writer_id, reader_id],
+        });
+        reader
+            .open_group(&group, &state.to_string())
+            .expect("opened");
+        group
+    }
+
+    #[test]
+    fn nobody_writes_in_the_name_of_somebody_else() {
+        let mut ann = People::start(ANN).expect("a key");
+        let mut eve = People::start(EVE).expect("a key");
+        let group = conversation(&mut eve, &mut ann);
+
+        let honest = eve.seal(&group, MESSAGE, ANN, "Hello").expect("sealed");
+        let read = ann.unseal(&group, MESSAGE, EVE, ANN, &honest);
+        assert_eq!(read.expect("the text"), "Hello");
+
+        // With a changed app, Eve can seal under any name.
+        let content = Content {
+            text: "Hello".to_owned(),
+        };
+        let forged = eve.groups[&group]
+            .keys()
+            .seal_value(
+                &mut OsRandom,
+                LABEL,
+                &direction(BOB, ANN),
+                MESSAGE,
+                &content,
+            )
+            .expect("sealed");
+        let read = ann.unseal(&group, MESSAGE, BOB, ANN, &forged);
+        assert!(matches!(read, Err(Failure::OtherPeople)));
     }
 }
