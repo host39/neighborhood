@@ -1,0 +1,9 @@
+//! Business domains (bounded contexts). `README.md` next to this file describes the layout.
+
+pub mod amenity;
+pub mod billing;
+pub mod community;
+pub mod gate;
+pub mod household;
+pub mod notification;
+pub mod ticket;

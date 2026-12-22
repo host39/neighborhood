@@ -1,0 +1,234 @@
+//! API configuration parsed from environment variables. See `docs/env.md`.
+
+use jiff::tz::TimeZone;
+use neighborhood_core::{Environment, GateSettings, LogLevel};
+use neighborhood_database::{DbConfig, Env, EnvError, EnvParser};
+use neighborhood_middleware::origin;
+
+use crate::helpers::auth::IdentityConfig;
+
+#[derive(Clone, Debug)]
+pub struct AppConfig {
+    pub environment: Environment,
+    pub host: String,
+    pub port: u16,
+    pub log_level: LogLevel,
+    pub auto_migrate: bool,
+    /// Exact origins browsers may call the API from, besides localhost in `local`.
+    pub cors_allowed_origins: Vec<String>,
+    pub db: DbConfig,
+    pub gate: GateSettings,
+    pub identity: IdentityConfig,
+}
+
+const INVALID: &str = "api.config.env.invalid";
+
+impl AppConfig {
+    pub fn parse(env: &Env) -> Result<Self, EnvError> {
+        let mut parser = EnvParser::new(env);
+        let environment = parser.parse::<Environment>("ENVIRONMENT");
+        let host = parser
+            .optional("HOST")
+            .unwrap_or_else(|| "127.0.0.1".to_owned());
+        let port = parser.parse_or::<u16>("PORT", 3000);
+        let log_level = parser.parse_or("LOG_LEVEL", LogLevel::Info);
+        let auto_migrate = parser.parse_or("AUTO_MIGRATE", true);
+        let cors_entries = parser
+            .optional("CORS_ALLOWED_ORIGINS")
+            .map(|value| comma_list(&value))
+            .unwrap_or_default();
+        let cors_allowed_origins: Vec<String> = cors_entries
+            .iter()
+            .filter_map(|entry| origin(entry))
+            .collect();
+
+        if port == 0 {
+            parser.reject("PORT");
+        }
+        // One bad entry refuses the whole list, so a typo never narrows or widens it unnoticed.
+        if cors_allowed_origins.len() != cors_entries.len() {
+            parser.reject("CORS_ALLOWED_ORIGINS");
+        }
+        let zone = parser
+            .optional("COMMUNITY_TIME_ZONE")
+            .map_or(Ok(TimeZone::UTC), |name| TimeZone::get(&name));
+        if zone.is_err() {
+            parser.reject("COMMUNITY_TIME_ZONE");
+        }
+        let retention_days = parser.parse_or::<u16>("VISITOR_RETENTION_DAYS", 90);
+        if retention_days == 0 {
+            parser.reject("VISITOR_RETENTION_DAYS");
+        }
+        let identity = IdentityConfig::parse(env);
+        for field in identity.as_ref().err().into_iter().flatten() {
+            parser.reject(field);
+        }
+        parser.finish(INVALID)?;
+        let invalid = |fields: Vec<&'static str>| EnvError {
+            key: INVALID,
+            fields,
+        };
+
+        Ok(Self {
+            environment,
+            host,
+            port,
+            log_level,
+            auto_migrate,
+            cors_allowed_origins,
+            db: DbConfig::parse(env)?,
+            gate: GateSettings {
+                zone: zone.map_err(|_| invalid(vec!["COMMUNITY_TIME_ZONE"]))?,
+                retention_days,
+            },
+            identity: identity.map_err(invalid)?,
+        })
+    }
+}
+
+fn comma_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DB: [(&str, &str); 5] = [
+        ("DB_HOST", "localhost"),
+        ("DB_PORT", "5432"),
+        ("DB_NAME", "neighborhood"),
+        ("DB_USER", "postgres"),
+        ("DB_PASSWORD", "postgres"),
+    ];
+
+    const AUTH: [(&str, &str); 2] = [
+        (
+            "AUTH_ENCRYPTION_KEY",
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+        ),
+        (
+            "AUTH_OPAQUE_SETUP",
+            "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs",
+        ),
+    ];
+
+    fn env(extra: &[(&str, &str)]) -> Env {
+        DB.iter()
+            .chain(&AUTH)
+            .chain(extra)
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn applies_defaults() {
+        let config = AppConfig::parse(&env(&[("ENVIRONMENT", "local")])).expect("valid");
+        assert_eq!(config.host, "127.0.0.1");
+        assert_eq!(config.port, 3000);
+        assert_eq!(config.log_level, LogLevel::Info);
+        assert_eq!(config.gate.zone, TimeZone::UTC);
+        assert_eq!(config.gate.retention_days, 90);
+        assert!(config.auto_migrate);
+        assert!(config.cors_allowed_origins.is_empty());
+    }
+
+    #[test]
+    fn parses_auto_migrate() {
+        let parse = |value| {
+            AppConfig::parse(&env(&[
+                ("ENVIRONMENT", "production"),
+                ("AUTO_MIGRATE", value),
+            ]))
+        };
+        assert!(parse("true").expect("enabled").auto_migrate);
+        assert!(!parse("false").expect("manual mode").auto_migrate);
+        assert_eq!(
+            parse("never").expect_err("invalid").fields,
+            ["AUTO_MIGRATE"]
+        );
+    }
+
+    #[test]
+    fn reads_the_community() {
+        let config = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "local"),
+            ("COMMUNITY_TIME_ZONE", "Asia/Kolkata"),
+            ("VISITOR_RETENTION_DAYS", "30"),
+        ]))
+        .expect("valid");
+        assert_eq!(config.gate.zone.iana_name(), Some("Asia/Kolkata"));
+        assert_eq!(config.gate.retention_days, 30);
+
+        let error = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "local"),
+            ("COMMUNITY_TIME_ZONE", "Asia/Atlantis"),
+            ("VISITOR_RETENTION_DAYS", "0"),
+        ]))
+        .expect_err("invalid");
+        assert_eq!(
+            error.fields,
+            vec!["COMMUNITY_TIME_ZONE", "VISITOR_RETENTION_DAYS"]
+        );
+    }
+
+    #[test]
+    fn requires_the_secrets_of_sign_in() {
+        for (missing, _) in AUTH {
+            let env: Env = DB
+                .iter()
+                .chain(&AUTH)
+                .chain(&[("ENVIRONMENT", "local")])
+                .filter(|(name, _)| *name != missing)
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+                .collect();
+            let error = AppConfig::parse(&env).expect_err("incomplete");
+            assert_eq!(error.fields, [missing]);
+        }
+    }
+
+    #[test]
+    fn reports_invalid_values() {
+        let error = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "qa"),
+            ("PORT", "http"),
+            ("LOG_LEVEL", "loud"),
+        ]))
+        .expect_err("invalid");
+        assert_eq!(error.fields, vec!["ENVIRONMENT", "PORT", "LOG_LEVEL"]);
+    }
+
+    #[test]
+    fn splits_cors_origins() {
+        let config = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "local"),
+            (
+                "CORS_ALLOWED_ORIGINS",
+                "https://app.example.com, tauri://localhost,",
+            ),
+        ]))
+        .expect("valid");
+        assert_eq!(
+            config.cors_allowed_origins,
+            vec!["https://app.example.com", "tauri://localhost"]
+        );
+    }
+
+    #[test]
+    fn refuses_cors_entries_that_are_not_origins() {
+        let error = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "local"),
+            (
+                "CORS_ALLOWED_ORIGINS",
+                "https://app.example.com,.example.org",
+            ),
+        ]))
+        .expect_err("refused");
+        assert_eq!(error.fields, vec!["CORS_ALLOWED_ORIGINS"]);
+    }
+}

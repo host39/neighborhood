@@ -6,7 +6,7 @@
 
 # Neighborhood
 
-[![Status](https://img.shields.io/badge/status-planning-lightgrey)](https://github.com/host39/neighborhood/issues)
+[![Status](https://img.shields.io/badge/status-in%20development-orange)](https://github.com/host39/neighborhood/issues)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](./LICENSE)
 
 </div>
@@ -23,7 +23,100 @@ Neighborhood is a simple, self-hosted app for running a residential community, a
 
 ## Status
 
-Neighborhood is in planning and has no code yet. The planned work is in the [open issues](https://github.com/host39/neighborhood/issues).
+The API is built: sign-in, roles and every workflow above. The [web app](https://github.com/host39/neighborhood/issues/10) is next. [What covers each requirement](./docs/product/coverage.md) says what is done, deferred and open. Nothing is released yet, and the database may be reset between versions before `1.0.0`.
+
+---
+
+## Prerequisites
+
+- Rust stable (see `rust-toolchain.toml`; rustup installs it on first build)
+- Node.js 22 (see `.nvmrc`) and pnpm 10
+- Docker (for the local Postgres database)
+- Make (optional, recommended)
+- Optional: [`watchexec`](https://github.com/watchexec/watchexec) (`cargo install --locked watchexec-cli`) to restart the API on change
+
+---
+
+## Quick Start
+
+```bash
+make setup          # install, copy .env.local files, start Postgres, migrate + seed
+make dev            # Postgres, API on :3000 + web on :4000
+```
+
+The API applies pending PostgreSQL migrations before listening. For manual deployment, see [migration settings](./docs/deployment-container.md#migrations).
+
+The first account becomes the administrator. Register it with rsauth's routes under `/api/auth` and the local setup token in `apps/api/.env.sample`. Until the [web app](https://github.com/host39/neighborhood/issues/10) is built, <http://localhost:4000> only shows the API's health. In `local`, the OpenAPI document is at <http://localhost:3000/doc> and Swagger UI at <http://localhost:3000/ui>.
+
+For a single app:
+
+```bash
+make dev-api        # starts Postgres, API only on :3000
+make dev-web        # web only on :4000
+```
+
+---
+
+## Make Commands
+
+| Command | Description |
+| --- | --- |
+| `make install` | Install pnpm and Cargo dependencies |
+| `make update` | Update dependencies within semver ranges |
+| `make update-latest` | Update pnpm dependencies to latest stable; bump Cargo versions in `Cargo.toml` by hand |
+| `make setup` | Install, copy env, start DB, migrate, seed |
+| `make dev` | Start Postgres, then run API + web in parallel |
+| `make dev-api` | Start Postgres, then run the API only |
+| `make dev-web` | Run the web dev server only |
+| `make migrate` | Apply migrations and optional readonly grants |
+| `make seed` | Apply local SQL seed files |
+| `make migrations` | Scaffold a migration pair (`name=create_widgets`) |
+| `make contracts` | Regenerate TypeScript bindings from the Rust contracts |
+| `pnpm db:stop` / `pnpm db:reset` | Stop or reset the Postgres container |
+| `make test` | Rust and TypeScript unit tests |
+| `make check` | Format, lint, type-check, run unit tests, and check dependency boundaries |
+| `make audit` | Dependency advisories, licenses, and sources by `deny.toml`, plus `pnpm audit --prod` (needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and the network; the Security workflow runs the same) |
+| `make build` | Release binaries + production web bundle |
+| `make clean` | Wipe build output, dependencies, and the database volume |
+
+After `make update` or `make update-latest`, run `make check` to catch breaking changes. Updates follow the seven-day cooldown in [dependency updates](./docs/dependency-updates.md); pnpm enforces it, Cargo does not.
+
+See [local checks](CLAUDE.md#local-checks) for Postgres and Bruno integration tests.
+
+---
+
+## Package Map
+
+| Path | Package | Responsibility |
+| --- | --- | --- |
+| `apps/api` | `neighborhood-api` | axum HTTP server, composition root, sign-in with rsauth, OpenAPI routes and manual commands |
+| `apps/web` | `@neighborhood/web` | Rsbuild and React Router SPA, still the starter page |
+| `packages/core` | `neighborhood-core` | Domain entities, services, ports, shared errors and types |
+| `packages/database` | `neighborhood-database` | Postgres pool, env, migrations, seed, sqlx repositories |
+| `packages/middleware` | `neighborhood-middleware` | CORS, error handler, request id, request logger |
+| `packages/logger` | `neighborhood-logger` | tracing subscriber (readable locally, JSON elsewhere) |
+| `packages/contracts` | `neighborhood-contracts` + `@neighborhood/contracts` | Shared DTOs: OpenAPI schemas, TypeScript bindings, Zod schemas |
+
+---
+
+## Environment Variables
+
+See [docs/env.md](./docs/env.md) for the full reference. `make setup` copies `apps/api/.env.sample` to `apps/api/.env.local` and `apps/web/.env.example` to `apps/web/.env.local`.
+
+---
+
+## Documentation
+
+- **Product**: the [idea](./docs/product/idea.md), its [requirements](./docs/product/requirements.md) and [what covers each](./docs/product/coverage.md)
+- **Architecture**: [docs/adr/001-domain-driven-design.md](./docs/adr/001-domain-driven-design.md) (layering, dependency rules, adding a domain end to end)
+- **Rust backend stack**: [docs/adr/003-rust-backend-stack.md](./docs/adr/003-rust-backend-stack.md)
+- **Contracts shared with the web app**: [docs/adr/004-contracts-and-type-sharing.md](./docs/adr/004-contracts-and-type-sharing.md)
+- **Migrations and seed**: [docs/adr/002-database-migrations-and-seed.md](./docs/adr/002-database-migrations-and-seed.md)
+- **Authentication**: [docs/adr/005-authentication-with-rsauth.md](./docs/adr/005-authentication-with-rsauth.md) and [roles and residency](./docs/adr/006-roles-and-residency.md)
+- **Environment variables**: [docs/env.md](./docs/env.md)
+- **OpenAPI / Swagger**: [docs/openapi.md](./docs/openapi.md)
+- [Deploy the API container](./docs/deployment-container.md) with PostgreSQL and a reverse proxy for TLS
+- [Agent instructions](./CLAUDE.md) for local commands, hooks, path rules and the shared DotMCP working agreement
 
 ---
 

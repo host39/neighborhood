@@ -2,22 +2,26 @@
    Text tokens are 4.5:1 or more (WCAG AA) on canvas and surface in their theme. */
 :root {
   color-scheme: light dark;
-  --nh-accent: light-dark(#15803D, #4ADE80); /* Buttons, links, selection */
-  --nh-accent-hover: light-dark(#166534, #86EFAC); /* Hover and pressed */
-  --nh-on-accent: light-dark(#FFFFFF, #0F172A); /* Text and icons on an accent fill */
-  --nh-canvas: light-dark(#F8FAFC, #0F172A); /* Page background */
-  --nh-surface: light-dark(#FFFFFF, #1E293B); /* Cards, dialogs */
-  --nh-line: light-dark(#E2E8F0, #334155); /* Borders, dividers */
-  --nh-fg: light-dark(#1E293B, #F1F5F9); /* Body text */
-  --nh-muted: light-dark(#64748B, #94A3B8); /* Secondary text */
-  --nh-approved: light-dark(#15803D, #4ADE80); /* Approved entry, paid bill */
-  --nh-pending: light-dark(#B45309, #FBBF24); /* Waiting for a resident or an admin */
-  --nh-denied: light-dark(#B91C1C, #F87171); /* Denied entry, overdue bill */
-  --nh-brand-cloud: #F8FAFC; /* logo and artwork only */
+  --nh-accent: light-dark(#15803d, #4ade80); /* Buttons, links, selection */
+  --nh-accent-hover: light-dark(#166534, #86efac); /* Hover and pressed */
+  --nh-on-accent: light-dark(#ffffff, #0f172a); /* Text and icons on an accent fill */
+  --nh-canvas: light-dark(#f8fafc, #0f172a); /* Page background */
+  --nh-surface: light-dark(#ffffff, #1e293b); /* Cards, dialogs */
+  --nh-line: light-dark(#e2e8f0, #334155); /* Borders, dividers */
+  --nh-fg: light-dark(#1e293b, #f1f5f9); /* Body text */
+  --nh-muted: light-dark(#64748b, #94a3b8); /* Secondary text */
+  --nh-approved: light-dark(#15803d, #4ade80); /* Approved entry, paid bill */
+  --nh-pending: light-dark(#b45309, #fbbf24); /* Waiting for a resident or an admin */
+  --nh-denied: light-dark(#b91c1c, #f87171); /* Denied entry, overdue bill */
+  --nh-brand-cloud: #f8fafc; /* logo and artwork only */
   --nh-brand-slate: #334155; /* logo and artwork only */
-  --nh-brand-leaf: #16A34A; /* logo and artwork only */
+  --nh-brand-leaf: #16a34a; /* logo and artwork only */
   --nh-font-heading: "Outfit", "Inter", system-ui, sans-serif;
   --nh-font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"]  { color-scheme: dark; }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

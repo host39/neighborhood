@@ -1,0 +1,21 @@
+//! `sqlx` implementations of the repository traits (ports) defined in `neighborhood-core`.
+//!
+//! Queries are checked at run time, so builds never need a database. Driver errors become
+//! `DomainError::internal("database.<area>.<operation>.failed", error)`.
+
+mod amenities;
+mod billing;
+mod community;
+mod gate;
+mod households;
+mod notifications;
+mod shared;
+mod tickets;
+
+pub use crate::repositories::amenities::SqlxAmenityRepository;
+pub use crate::repositories::billing::SqlxBillingRepository;
+pub use crate::repositories::community::SqlxCommunityRepository;
+pub use crate::repositories::gate::SqlxGateRepository;
+pub use crate::repositories::households::SqlxHouseholdRepository;
+pub use crate::repositories::notifications::SqlxNotificationRepository;
+pub use crate::repositories::tickets::SqlxTicketRepository;

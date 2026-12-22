@@ -1,0 +1,380 @@
+//! Core values as their wire forms. The contracts know nothing of core, so the mapping is here.
+
+use axum::Json;
+use jiff::civil::Weekday as CivilDay;
+use neighborhood_contracts as wire;
+use neighborhood_core as core;
+use neighborhood_core::DomainResult;
+
+pub type Details<T> = Json<wire::DetailsResponse<T>>;
+pub type List<T> = Json<wire::ListResponse<T>>;
+
+pub fn details<T>(data: T) -> Details<T> {
+    Json(wire::DetailsResponse { data })
+}
+
+pub fn page<T, U>(found: core::PaginatedResult<T>, convert: impl Fn(T) -> U) -> List<U> {
+    Json(wire::ListResponse {
+        total: found.total,
+        items: found.items.into_iter().map(convert).collect(),
+    })
+}
+
+/// A list that always comes whole.
+pub fn whole<T, U>(items: Vec<T>, convert: impl Fn(T) -> U) -> List<U> {
+    let total = items.len() as u64;
+    page(core::PaginatedResult { items, total }, convert)
+}
+
+/// Two functions that map an enum of the contracts to core's and back, variant by variant.
+macro_rules! both_ways {
+    ($name:ident: $to_core:ident, $to_wire:ident { $($variant:ident),+ $(,)? }) => {
+        pub fn $to_core(value: wire::$name) -> core::$name {
+            match value {
+                $(wire::$name::$variant => core::$name::$variant),+
+            }
+        }
+
+        pub fn $to_wire(value: core::$name) -> wire::$name {
+            match value {
+                $(core::$name::$variant => wire::$name::$variant),+
+            }
+        }
+    };
+}
+
+both_ways!(TicketStatus: to_ticket_status, ticket_status { Open, InProgress, Resolved, Closed });
+both_ways!(VisitorKind: to_visitor_kind, visitor_kind { Guest, Delivery, Cab, Help });
+
+pub fn role(role: core::Role) -> wire::Role {
+    match role {
+        core::Role::Administrator => wire::Role::Administrator,
+        core::Role::Gate => wire::Role::Gate,
+        core::Role::Resident => wire::Role::Resident,
+    }
+}
+
+pub fn home(home: core::Home) -> wire::HomeResponse {
+    wire::HomeResponse {
+        id: home.household.id,
+        label: home.household.label,
+        area: home.household.area,
+        since: home.since,
+    }
+}
+
+pub fn household(household: core::Household) -> wire::HouseholdResponse {
+    wire::HouseholdResponse {
+        id: household.id,
+        label: household.label,
+        area: household.area,
+        created_at: household.created_at,
+        archived_at: household.archived_at,
+    }
+}
+
+pub fn household_details(found: core::HouseholdDetails) -> wire::HouseholdDetailsResponse {
+    let member = |member: core::Member| wire::MemberResponse {
+        user_id: member.user_id,
+        name: member.name,
+        since: member.since,
+    };
+    wire::HouseholdDetailsResponse {
+        household: household(found.household),
+        members: found.members.into_iter().map(member).collect(),
+    }
+}
+
+pub fn household_choice(household: core::Household) -> wire::HouseholdChoiceResponse {
+    wire::HouseholdChoiceResponse {
+        id: household.id,
+        label: household.label,
+    }
+}
+
+pub fn rate(rate: core::Rate) -> wire::RateResponse {
+    wire::RateResponse {
+        month: rate.month.to_string(),
+        price: rate.price,
+        currency: rate.currency,
+    }
+}
+
+pub fn bill(bill: core::Bill) -> wire::BillResponse {
+    wire::BillResponse {
+        id: bill.id,
+        household_id: bill.household_id,
+        household_label: bill.household_label,
+        month: bill.month.to_string(),
+        area: bill.area,
+        price: bill.price,
+        currency: bill.currency,
+        amount: bill.amount,
+        issued_at: bill.issued_at,
+        voided_at: bill.voided_at,
+        void_reason: bill.void_reason,
+    }
+}
+
+pub fn amenity(amenity: core::Amenity) -> wire::AmenityResponse {
+    wire::AmenityResponse {
+        id: amenity.id,
+        name: amenity.name,
+        description: amenity.description,
+        created_at: amenity.created_at,
+        archived_at: amenity.archived_at,
+    }
+}
+
+pub fn slot(found: core::SlotDetails) -> wire::SlotResponse {
+    wire::SlotResponse {
+        id: found.slot.id,
+        amenity_id: found.slot.amenity_id,
+        starts_at: found.slot.starts_at,
+        ends_at: found.slot.ends_at,
+        capacity: found.slot.capacity,
+        reserved: found.reserved,
+        reservation_id: found.reservation_id,
+    }
+}
+
+/// A slot nobody can have reserved yet.
+pub fn new_slot(slot: core::Slot) -> wire::SlotResponse {
+    self::slot(core::SlotDetails {
+        slot,
+        reserved: 0,
+        reservation_id: None,
+    })
+}
+
+pub fn reservation(found: core::ReservationDetails) -> wire::ReservationResponse {
+    wire::ReservationResponse {
+        id: found.reservation.id,
+        slot_id: found.reservation.slot_id,
+        amenity_id: found.amenity_id,
+        amenity_name: found.amenity_name,
+        household_id: found.reservation.household_id,
+        household_label: found.household_label,
+        starts_at: found.starts_at,
+        ends_at: found.ends_at,
+        created_at: found.reservation.created_at,
+        cancelled_at: found.reservation.cancelled_at,
+    }
+}
+
+pub fn ticket(ticket: core::Ticket) -> wire::TicketResponse {
+    wire::TicketResponse {
+        id: ticket.id,
+        household_id: ticket.household_id,
+        household_label: ticket.household_label,
+        author_id: ticket.author_id,
+        title: ticket.title,
+        body: ticket.body,
+        status: ticket_status(ticket.status),
+        created_at: ticket.created_at,
+        updated_at: ticket.updated_at,
+    }
+}
+
+pub fn ticket_details(found: core::TicketDetails) -> wire::TicketDetailsResponse {
+    let update = |update: core::TicketUpdate| wire::TicketUpdateResponse {
+        id: update.id,
+        author_id: update.author_id,
+        administrator: update.administrator,
+        status: update.status.map(ticket_status),
+        body: update.body,
+        created_at: update.created_at,
+    };
+    wire::TicketDetailsResponse {
+        ticket: ticket(found.ticket),
+        updates: found.updates.into_iter().map(update).collect(),
+    }
+}
+
+pub fn to_weekly(hours: wire::WeeklyHours) -> DomainResult<core::WeeklyWindow> {
+    let day = |day| match day {
+        wire::Weekday::Monday => CivilDay::Monday,
+        wire::Weekday::Tuesday => CivilDay::Tuesday,
+        wire::Weekday::Wednesday => CivilDay::Wednesday,
+        wire::Weekday::Thursday => CivilDay::Thursday,
+        wire::Weekday::Friday => CivilDay::Friday,
+        wire::Weekday::Saturday => CivilDay::Saturday,
+        wire::Weekday::Sunday => CivilDay::Sunday,
+    };
+    core::WeeklyWindow::new(
+        hours.days.into_iter().map(day).collect(),
+        hours.from,
+        hours.to,
+    )
+}
+
+fn weekly(window: core::WeeklyWindow) -> wire::WeeklyHours {
+    let day = |day| match day {
+        CivilDay::Monday => wire::Weekday::Monday,
+        CivilDay::Tuesday => wire::Weekday::Tuesday,
+        CivilDay::Wednesday => wire::Weekday::Wednesday,
+        CivilDay::Thursday => wire::Weekday::Thursday,
+        CivilDay::Friday => wire::Weekday::Friday,
+        CivilDay::Saturday => wire::Weekday::Saturday,
+        CivilDay::Sunday => wire::Weekday::Sunday,
+    };
+    wire::WeeklyHours {
+        days: window.days.into_iter().map(day).collect(),
+        from: window.from,
+        to: window.to,
+    }
+}
+
+pub fn pass(pass: core::Pass) -> wire::PassResponse {
+    wire::PassResponse {
+        id: pass.id,
+        household_id: pass.household_id,
+        household_label: pass.household_label,
+        created_by: pass.created_by,
+        kind: visitor_kind(pass.kind),
+        visitor_name: pass.visitor_name,
+        code: pass.code,
+        valid_from: pass.valid_from,
+        valid_until: pass.valid_until,
+        weekly: pass.weekly.map(weekly),
+        created_at: pass.created_at,
+        revoked_at: pass.revoked_at,
+        used_at: pass.used_at,
+    }
+}
+
+pub fn pass_check(found: core::PassAssessment) -> wire::PassCheckResponse {
+    let refusal = |refusal| match refusal {
+        core::Refusal::Unknown => wire::PassRefusal::Unknown,
+        core::Refusal::Revoked => wire::PassRefusal::Revoked,
+        core::Refusal::TooEarly => wire::PassRefusal::TooEarly,
+        core::Refusal::Expired => wire::PassRefusal::Expired,
+        core::Refusal::OutsideHours => wire::PassRefusal::OutsideHours,
+        core::Refusal::Used => wire::PassRefusal::Used,
+    };
+    wire::PassCheckResponse {
+        allowed: found.refusal.is_none(),
+        refusal: found.refusal.map(refusal),
+        pass: found.pass.map(|pass| wire::GatePassResponse {
+            id: pass.id,
+            household_id: pass.household_id,
+            household_label: pass.household_label,
+            kind: visitor_kind(pass.kind),
+            visitor_name: pass.visitor_name,
+            valid_from: pass.valid_from,
+            valid_until: pass.valid_until,
+            weekly: pass.weekly.map(weekly),
+        }),
+    }
+}
+
+pub fn visitor_request(
+    (request, status): (core::VisitorRequest, core::RequestStatus),
+) -> wire::VisitorRequestResponse {
+    wire::VisitorRequestResponse {
+        id: request.id,
+        household_id: request.household_id,
+        household_label: request.household_label,
+        kind: visitor_kind(request.kind),
+        visitor_name: request.visitor_name,
+        note: request.note,
+        status: match status {
+            core::RequestStatus::Pending => wire::VisitorRequestStatus::Pending,
+            core::RequestStatus::Approved => wire::VisitorRequestStatus::Approved,
+            core::RequestStatus::Denied => wire::VisitorRequestStatus::Denied,
+            core::RequestStatus::Expired => wire::VisitorRequestStatus::Expired,
+            core::RequestStatus::Admitted => wire::VisitorRequestStatus::Admitted,
+        },
+        has_photo: request.has_photo,
+        created_at: request.created_at,
+        decided_at: request.decided_at,
+        decided_by: request.decided_by,
+        admitted_at: request.admitted_at,
+    }
+}
+
+pub fn visit(visit: core::Visit) -> wire::VisitResponse {
+    wire::VisitResponse {
+        id: visit.id,
+        household_id: visit.household_id,
+        household_label: visit.household_label,
+        pass_id: visit.pass_id,
+        request_id: visit.request_id,
+        admitted_by: visit.admitted_by,
+        kind: visitor_kind(visit.kind),
+        visitor_name: visit.visitor_name,
+        entered_at: visit.entered_at,
+    }
+}
+
+pub fn contact_settings(settings: core::ContactSettings) -> wire::ContactSettingsResponse {
+    wire::ContactSettingsResponse {
+        messages: settings.messages,
+        calls: settings.calls,
+        announcements: settings.announcements,
+        phone: settings.phone,
+    }
+}
+
+pub fn neighbor(neighbor: core::Neighbor) -> wire::NeighborResponse {
+    wire::NeighborResponse {
+        user_id: neighbor.user_id,
+        name: neighbor.name,
+        households: neighbor.households,
+        accepts_messages: neighbor.accepts_messages,
+        phone: neighbor.phone,
+        blocked: neighbor.blocked,
+        followed: neighbor.followed,
+    }
+}
+
+pub fn message(message: core::Message) -> wire::MessageResponse {
+    wire::MessageResponse {
+        id: message.id,
+        sender_id: message.sender_id,
+        recipient_id: message.recipient_id,
+        body: message.body,
+        created_at: message.created_at,
+        read_at: message.read_at,
+    }
+}
+
+pub fn conversation(conversation: core::Conversation) -> wire::ConversationResponse {
+    wire::ConversationResponse {
+        user_id: conversation.user_id,
+        name: conversation.name,
+        last: message(conversation.last),
+        unread: conversation.unread,
+    }
+}
+
+pub fn post(view: core::PostView) -> wire::PostResponse {
+    wire::PostResponse {
+        id: view.post.id,
+        author_id: view.post.author_id,
+        author_name: view.author_name,
+        announcement: view.post.announcement,
+        title: view.post.title,
+        body: view.post.body,
+        created_at: view.post.created_at,
+    }
+}
+
+pub fn notification(notification: core::Notification) -> wire::NotificationResponse {
+    wire::NotificationResponse {
+        id: notification.id,
+        kind: match notification.kind {
+            core::NotificationKind::Announcement => wire::NotificationKind::Announcement,
+            core::NotificationKind::Post => wire::NotificationKind::Post,
+            core::NotificationKind::VisitorRequest => wire::NotificationKind::VisitorRequest,
+            core::NotificationKind::Ticket => wire::NotificationKind::Ticket,
+            core::NotificationKind::Bill => wire::NotificationKind::Bill,
+            core::NotificationKind::ReservationCancelled => {
+                wire::NotificationKind::ReservationCancelled
+            }
+        },
+        subject_id: notification.subject_id,
+        created_at: notification.created_at,
+        read_at: notification.read_at,
+    }
+}

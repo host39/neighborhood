@@ -1,0 +1,88 @@
+// Dependency boundaries between workspace crates, checked by `pnpm boundaries`
+// (scripts/boundaries.mjs). Cargo already limits a crate to what its Cargo.toml lists; these
+// rules stop the wrong entries from being added there.
+//
+// `from` is a crate name; `to` lists crates it must not depend on directly (normal or build
+// dependencies; dev-dependencies are only compiled for tests and are not checked).
+
+// Accounts and sign-in come from rsauth, through its `rsauth` facade only. `apps/api` uses it (in
+// `helpers/auth.rs`, which a test there checks) and `packages/database` runs its migrations.
+const RSAUTH_INNER = [
+  "rsauth-axum",
+  "rsauth-contracts",
+  "rsauth-core",
+  "rsauth-crypto",
+  "rsauth-opaque",
+  "rsauth-postgres",
+];
+const RSAUTH = ["rsauth", ...RSAUTH_INNER];
+
+/** @type {{ forbidden: { name: string, severity: "error" | "warn", comment: string, from: string, to: string[] }[] }} */
+export default {
+  forbidden: [
+    {
+      name: "core-no-infrastructure",
+      severity: "error",
+      comment:
+        "packages/core must not depend on database, apps, contracts, or HTTP/database/logging implementations",
+      from: "neighborhood-core",
+      to: [
+        "neighborhood-api",
+        "neighborhood-contracts",
+        "neighborhood-database",
+        "neighborhood-logger",
+        "neighborhood-middleware",
+        "axum",
+        "hyper",
+        "sqlx",
+        "tower",
+        "tower-http",
+        "tracing-subscriber",
+        "utoipa",
+        ...RSAUTH,
+      ],
+    },
+    {
+      name: "database-no-apps",
+      severity: "error",
+      comment: "packages/database must not depend on apps or HTTP crates",
+      from: "neighborhood-database",
+      to: [
+        "neighborhood-api",
+        "neighborhood-middleware",
+        "axum",
+        "tower-http",
+        "utoipa",
+        ...RSAUTH_INNER,
+      ],
+    },
+    {
+      name: "middleware-no-database",
+      severity: "error",
+      comment: "packages/middleware must not depend on packages/database",
+      from: "neighborhood-middleware",
+      to: ["neighborhood-database", "sqlx", ...RSAUTH],
+    },
+    {
+      name: "logger-no-database",
+      severity: "error",
+      comment: "packages/logger must not depend on packages/database",
+      from: "neighborhood-logger",
+      to: ["neighborhood-database", "sqlx", ...RSAUTH],
+    },
+    {
+      name: "contracts-no-infrastructure",
+      severity: "error",
+      comment: "packages/contracts must stay transport-agnostic (no database, apps, axum, or sqlx)",
+      from: "neighborhood-contracts",
+      to: ["neighborhood-api", "neighborhood-database", "axum", "sqlx", ...RSAUTH],
+    },
+    {
+      name: "api-rsauth-facade",
+      severity: "error",
+      comment: "apps/api uses rsauth's facade; its inner crates may change in any release",
+      from: "neighborhood-api",
+      to: RSAUTH_INNER,
+    },
+  ],
+};
