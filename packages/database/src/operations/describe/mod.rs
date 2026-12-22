@@ -1,0 +1,129 @@
+//! Registry of application tables and what the `readonly` role may read from them.
+//!
+//! Register each table as domains are added so readonly grants stay in sync. `migrate` revokes
+//! `SELECT` on every table, then grants it back only for tables listed here.
+
+/// A column the readonly role must not read, with the reason (for example a secret or token).
+#[derive(Clone, Copy, Debug)]
+pub struct OmittedColumn {
+    pub name: &'static str,
+    pub reason: &'static str,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TableDoc {
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub omitted_columns: &'static [OmittedColumn],
+}
+
+/// Left out on purpose: `messages`, `visitor_photos`, `neighbor_ties` (who blocked whom) and
+/// `notifications` are nobody's business but the people's they are about.
+pub const SCHEMA_TABLES: &[TableDoc] = &[
+    TableDoc {
+        name: "households",
+        summary: "Homes with their area",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "household_members",
+        summary: "Who lives where",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "maintenance_rates",
+        summary: "Price of a square foot by month",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "bills",
+        summary: "Issued maintenance bills",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "amenities",
+        summary: "Shared places",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "amenity_slots",
+        summary: "Times an amenity can be reserved for",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "reservations",
+        summary: "Slots households reserved",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "tickets",
+        summary: "Help-desk tickets",
+        omitted_columns: &[
+            OmittedColumn {
+                name: "title",
+                reason: "private",
+            },
+            OmittedColumn {
+                name: "body",
+                reason: "private",
+            },
+        ],
+    },
+    TableDoc {
+        name: "ticket_updates",
+        summary: "History of tickets",
+        omitted_columns: &[OmittedColumn {
+            name: "body",
+            reason: "private",
+        }],
+    },
+    TableDoc {
+        name: "passes",
+        summary: "Passes for visitors",
+        omitted_columns: &[
+            OmittedColumn {
+                name: "code",
+                reason: "lets somebody in",
+            },
+            OmittedColumn {
+                name: "visitor_name",
+                reason: "private",
+            },
+        ],
+    },
+    TableDoc {
+        name: "visitor_requests",
+        summary: "Visitors who asked at the gate",
+        omitted_columns: &[
+            OmittedColumn {
+                name: "visitor_name",
+                reason: "private",
+            },
+            OmittedColumn {
+                name: "note",
+                reason: "private",
+            },
+        ],
+    },
+    TableDoc {
+        name: "visits",
+        summary: "Visitors who came in",
+        omitted_columns: &[OmittedColumn {
+            name: "visitor_name",
+            reason: "private",
+        }],
+    },
+    TableDoc {
+        name: "contact_settings",
+        summary: "Who may contact a person",
+        omitted_columns: &[OmittedColumn {
+            name: "phone",
+            reason: "private",
+        }],
+    },
+    TableDoc {
+        name: "posts",
+        summary: "Posts and announcements",
+        omitted_columns: &[],
+    },
+];

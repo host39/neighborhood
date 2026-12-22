@@ -1,0 +1,378 @@
+//! Helpers for colocated route tests: the app without a database, and a whole community on a
+//! throwaway one.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use http_body_util::BodyExt;
+use jiff::{SignedDuration, Timestamp};
+use neighborhood_core::{Clock, Environment, GateSettings, LogLevel, SystemClock};
+use neighborhood_database::operations::migrate;
+use neighborhood_database::{DbConfig, DbPool, DbSsl};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use crate::config::{AppConfig, AppState};
+use crate::helpers::auth::testing::{Registering, SETUP_TOKEN, SigningIn, identity};
+use crate::helpers::auth::{Identity, testing};
+use crate::helpers::bootstrap::wire;
+use crate::{AppDependencies, create_app};
+
+/// Local config whose database is unreachable (port 1), so readiness reports `down`.
+pub fn config() -> AppConfig {
+    AppConfig {
+        environment: Environment::Local,
+        host: "127.0.0.1".to_owned(),
+        port: 3000,
+        log_level: LogLevel::Error,
+        auto_migrate: false,
+        cors_allowed_origins: Vec::new(),
+        db: DbConfig {
+            host: "127.0.0.1".to_owned(),
+            port: 1,
+            database: "test".to_owned(),
+            username: "postgres".to_owned(),
+            password: "postgres".to_owned(),
+            ssl: DbSsl::Disabled,
+            pool_max: 1,
+            connection_timeout: Duration::from_millis(500),
+        },
+        gate: GateSettings {
+            zone: jiff::tz::TimeZone::get("Asia/Kolkata").expect("bundled time zones"),
+            retention_days: 90,
+        },
+        identity: testing::config(),
+    }
+}
+
+/// The app with rsauth on fakes and a database it only reaches when a route needs it.
+pub async fn app_with(config: AppConfig) -> Router {
+    let db = neighborhood_database::create_pool(&config.db);
+    let identity = identity().await;
+    let state = wire(
+        db,
+        identity.directory(),
+        Arc::new(SystemClock),
+        config.gate.clone(),
+    );
+    create_app(AppDependencies {
+        config,
+        state,
+        identity,
+    })
+}
+
+pub async fn app() -> Router {
+    app_with(config()).await
+}
+
+#[derive(Debug)]
+pub struct TestResponse {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    /// `Value::Null` when the body is not JSON.
+    pub body: Value,
+    pub bytes: Vec<u8>,
+}
+
+impl TestResponse {
+    /// Checks the status and takes `data` out of the envelope.
+    #[track_caller]
+    pub fn data(mut self, status: StatusCode) -> Value {
+        assert_eq!(self.status, status, "{}", self.body);
+        self.body["data"].take()
+    }
+
+    /// Checks for `200` and takes the items out of the envelope.
+    #[track_caller]
+    pub fn items(mut self) -> Vec<Value> {
+        assert_eq!(self.status, StatusCode::OK, "{}", self.body);
+        match self.body["items"].take() {
+            Value::Array(items) => items,
+            other => panic!("not a list: {other}"),
+        }
+    }
+
+    /// Checks that the request was refused with this status and code.
+    #[track_caller]
+    pub fn refused(&self, status: StatusCode, code: &str) {
+        assert_eq!(self.status, status, "{}", self.body);
+        assert_eq!(self.body["code"], code, "{}", self.body);
+    }
+}
+
+pub async fn send(app: Router, request: Request<Body>) -> TestResponse {
+    let response = app.oneshot(request).await.expect("infallible router");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes()
+        .to_vec();
+    TestResponse {
+        status,
+        headers,
+        body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        bytes,
+    }
+}
+
+pub fn request(
+    method: Method,
+    uri: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> Request<Body> {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(token) = token {
+        builder = builder.header("authorization", format!("Bearer {token}"));
+    }
+    match body {
+        Some(body) => builder
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string())),
+        None => builder.body(Body::empty()),
+    }
+    .expect("request")
+}
+
+pub async fn get(app: Router, uri: &str) -> TestResponse {
+    send(app, request(Method::GET, uri, None, None)).await
+}
+
+/// A clock that only moves when a test moves it.
+pub struct TestClock(Mutex<Timestamp>);
+
+impl TestClock {
+    pub fn advance(&self, minutes: i64) {
+        *self.0.lock().expect("clock") += SignedDuration::from_mins(minutes);
+    }
+}
+
+impl Clock for TestClock {
+    fn now(&self) -> Timestamp {
+        *self.0.lock().expect("clock")
+    }
+}
+
+pub struct Person {
+    pub id: Uuid,
+    pub token: String,
+}
+
+/// The whole app on a throwaway database (`#[sqlx::test]`), with an administrator, somebody at
+/// the gate, and three residents: Asha and Arun in A-101, Ravi in B-202. `newcomer` signed up and
+/// lives nowhere.
+pub struct Community {
+    pub app: Router,
+    pub state: AppState,
+    pub clock: Arc<TestClock>,
+    pub admin: Person,
+    pub gate: Person,
+    pub asha: Person,
+    pub arun: Person,
+    pub ravi: Person,
+    pub newcomer: Person,
+    pub a101: Uuid,
+    pub b202: Uuid,
+}
+
+const PASSWORD: &str = "correct horse battery staple";
+
+impl Community {
+    pub async fn new(db: DbPool) -> Self {
+        migrate::prepare(&db, true).await.expect("migrated");
+        let identity = Identity::start(db.clone(), &testing::config())
+            .await
+            .expect("rsauth on Postgres");
+        // Monday 09:30 in the community.
+        let start = "2026-12-21T04:00:00Z".parse().expect("a time");
+        let clock = Arc::new(TestClock(Mutex::new(start)));
+        let config = config();
+        let state = wire(db, identity.directory(), clock.clone(), config.gate.clone());
+        let app = create_app(AppDependencies {
+            config,
+            state: state.clone(),
+            identity,
+        });
+
+        let admin = person(&app, register(&app).await).await;
+        let gate = invite(&app, &admin, "gate", "manager").await;
+        let asha = invite(&app, &admin, "asha", "user").await;
+        let arun = invite(&app, &admin, "arun", "user").await;
+        let ravi = invite(&app, &admin, "ravi", "user").await;
+        let newcomer = invite(&app, &admin, "newcomer", "user").await;
+        let mut community = Self {
+            app,
+            state,
+            clock,
+            admin,
+            gate,
+            asha,
+            arun,
+            ravi,
+            newcomer,
+            a101: Uuid::nil(),
+            b202: Uuid::nil(),
+        };
+        community.a101 = community.household("A-101", 1_200).await;
+        community.b202 = community.household("B-202", 850).await;
+        for (home, user) in [
+            (community.a101, community.asha.id),
+            (community.a101, community.arun.id),
+            (community.b202, community.ravi.id),
+        ] {
+            let uri = format!("/api/households/{home}/members/{user}");
+            let added = community.put(&community.admin, &uri, None).await;
+            assert_eq!(added.status, StatusCode::NO_CONTENT, "{}", added.body);
+        }
+        community
+    }
+
+    pub async fn household(&self, label: &str, area: u32) -> Uuid {
+        let body = json!({ "label": label, "area": area });
+        id(&self
+            .post(&self.admin, "/api/households", body)
+            .await
+            .data(StatusCode::CREATED))
+    }
+
+    pub async fn call(
+        &self,
+        method: Method,
+        person: &Person,
+        uri: &str,
+        body: Option<Value>,
+    ) -> TestResponse {
+        let request = request(method, uri, Some(&person.token), body);
+        send(self.app.clone(), request).await
+    }
+
+    pub async fn get(&self, person: &Person, uri: &str) -> TestResponse {
+        self.call(Method::GET, person, uri, None).await
+    }
+
+    pub async fn post(&self, person: &Person, uri: &str, body: Value) -> TestResponse {
+        self.call(Method::POST, person, uri, Some(body)).await
+    }
+
+    pub async fn put(&self, person: &Person, uri: &str, body: Option<Value>) -> TestResponse {
+        self.call(Method::PUT, person, uri, body).await
+    }
+
+    pub async fn patch(&self, person: &Person, uri: &str, body: Value) -> TestResponse {
+        self.call(Method::PATCH, person, uri, Some(body)).await
+    }
+
+    pub async fn delete(&self, person: &Person, uri: &str) -> TestResponse {
+        self.call(Method::DELETE, person, uri, None).await
+    }
+
+    /// The kinds of the person's unread notifications, the newest first.
+    pub async fn told(&self, person: &Person) -> Vec<String> {
+        self.get(person, "/api/notifications?unread=true")
+            .await
+            .items()
+            .iter()
+            .map(|notification| text(notification, "kind"))
+            .collect()
+    }
+
+    /// A time this many minutes from now.
+    pub fn at(&self, minutes: i64) -> Timestamp {
+        self.clock.now() + SignedDuration::from_mins(minutes)
+    }
+}
+
+/// The `id` of a record.
+#[track_caller]
+pub fn id(record: &Value) -> Uuid {
+    text(record, "id").parse().expect("an id")
+}
+
+#[track_caller]
+pub fn text(record: &Value, field: &str) -> String {
+    match record[field].as_str() {
+        Some(text) => text.to_owned(),
+        None => panic!("no {field} in {record}"),
+    }
+}
+
+async fn person(app: &Router, token: String) -> Person {
+    let me = send(
+        app.clone(),
+        request(Method::GET, "/api/me", Some(&token), None),
+    )
+    .await
+    .data(StatusCode::OK);
+    let id = text(&me, "userId").parse().expect("an id");
+    Person { id, token }
+}
+
+async fn step(
+    app: &Router,
+    uri: &str,
+    token: Option<&str>,
+    body: Value,
+    status: StatusCode,
+) -> Value {
+    send(app.clone(), request(Method::POST, uri, token, Some(body)))
+        .await
+        .data(status)
+}
+
+/// Registers the first account, the administrator, and returns its session token.
+async fn register(app: &Router) -> String {
+    let (client, sent) = Registering::start(PASSWORD);
+    let body = json!({ "username": "admin", "registrationRequest": sent });
+    let uri = "/api/auth/opaque/register/start";
+    let started = step(app, uri, None, body, StatusCode::OK).await;
+    let body = json!({
+        "registration": started["registration"],
+        "displayName": "admin",
+        "setupToken": SETUP_TOKEN,
+        "registrationRecord": client.finish(&text(&started, "registrationResponse")),
+    });
+    let uri = "/api/auth/opaque/register/finish";
+    text(
+        &step(app, uri, None, body, StatusCode::CREATED).await,
+        "token",
+    )
+}
+
+/// Another account, invited by the administrator, with the password it chose, signed in.
+async fn invite(app: &Router, admin: &Person, username: &str, role: &str) -> Person {
+    let body = json!({ "username": username, "displayName": username, "role": role });
+    let uri = "/api/admin/users/invite";
+    let invited = step(app, uri, Some(&admin.token), body, StatusCode::CREATED).await;
+
+    let (client, sent) = Registering::start(PASSWORD);
+    let body = json!({ "enrollment": invited["enrollment"], "registrationRequest": sent });
+    let uri = "/api/auth/opaque/enroll/start";
+    let started = step(app, uri, None, body, StatusCode::OK).await;
+    let body = json!({
+        "registration": started["registration"],
+        "registrationRecord": client.finish(&text(&started, "registrationResponse")),
+    });
+    let uri = "/api/auth/opaque/enroll/finish";
+    step(app, uri, None, body, StatusCode::NO_CONTENT).await;
+
+    let (client, sent) = SigningIn::start(PASSWORD);
+    let body = json!({ "username": username, "credentialRequest": sent });
+    let uri = "/api/auth/opaque/login/start";
+    let started = step(app, uri, None, body, StatusCode::OK).await;
+    let body = json!({
+        "login": started["login"],
+        "credentialFinalization": client.finish(&text(&started, "credentialResponse")),
+    });
+    let uri = "/api/auth/opaque/login/finish";
+    let session = step(app, uri, None, body, StatusCode::OK).await;
+    person(app, text(&session, "token")).await
+}

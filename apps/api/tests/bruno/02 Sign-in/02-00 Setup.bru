@@ -1,0 +1,22 @@
+meta {
+  name: 02-00 Setup
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/auth/setup
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isJson
+}
+
+docs {
+  **Endpoint:** `GET /api/auth/setup`
+
+  **This test verifies:** rsauth's routes are mounted under `/api` and answer without a token. Signed-in requests are covered by the route tests in Rust, because password sign-in needs an OPAQUE client.
+}
