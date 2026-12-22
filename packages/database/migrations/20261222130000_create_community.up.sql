@@ -172,6 +172,7 @@ CREATE TABLE contact_settings (
   messages      boolean NOT NULL DEFAULT true,
   calls         boolean NOT NULL DEFAULT false,
   announcements boolean NOT NULL DEFAULT true,
+  tickets       boolean NOT NULL DEFAULT true,
   phone         text
 );
 
@@ -209,6 +210,8 @@ CREATE INDEX posts_author_id_idx ON posts (author_id);
 CREATE TABLE notifications (
   created_at timestamptz NOT NULL,
   read_at    timestamptz,
+  -- When it was handed to the push services.
+  pushed_at  timestamptz,
   id         uuid        PRIMARY KEY,
   user_id    uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   subject_id uuid        NOT NULL,
@@ -219,3 +222,15 @@ CREATE TABLE notifications (
 CREATE INDEX notifications_user_id_idx ON notifications (user_id, id);
 CREATE INDEX notifications_subject_id_idx ON notifications (subject_id);
 CREATE INDEX notifications_created_at_idx ON notifications (created_at);
+
+-- Devices that are told while the app is closed (Web Push).
+CREATE TABLE push_subscriptions (
+  registered_at timestamptz NOT NULL,
+  id            uuid        PRIMARY KEY,
+  user_id       uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  endpoint      text        NOT NULL UNIQUE,
+  public_key    bytea       NOT NULL CHECK (octet_length(public_key) = 65),
+  secret        bytea       NOT NULL CHECK (octet_length(secret) = 16)
+);
+CREATE INDEX push_subscriptions_user_id_idx ON push_subscriptions (user_id, registered_at);
+CREATE INDEX push_subscriptions_registered_at_idx ON push_subscriptions (registered_at);

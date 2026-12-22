@@ -12,7 +12,7 @@ Every [requirement](./requirements.md) with what the server does today. The scre
 | Issue bills, understandable from rate and area | Done: `/api/bills/issue`. Each bill keeps its area, rate and amount. Running it again bills nobody twice, and a wrong bill can be voided with a reason |
 | Payments, due dates and accounting | Deferred: not specified |
 | Open help-desk tickets | Done: `/api/tickets`, private to the author and the administrators |
-| Tell administrators about new tickets | Open: they see them in the list, but get no notification ([#16](https://github.com/host39/neighborhood/issues/16)) |
+| Tell administrators about new tickets | Done: every administrator gets a notification when the author opens a ticket or opens it again, and can turn that off in `/api/settings` |
 | Add amenities and reserve them | Done: `/api/amenities`, `/api/slots`, `/api/reservations` |
 | Capacity and timing rules | Done with a simple default: administrators publish slots with a number of places, and a household takes one place in a slot |
 
@@ -26,7 +26,7 @@ Every [requirement](./requirements.md) with what the server does today. The scre
 | Staff can tell whether a pass is good | Done: `/api/passes/check` and `/api/passes/admit` say yes, or which reason speaks against it |
 | Record a visitor without a pass, with a photo where useful | Done: `/api/visitor-requests` and its `/photo` |
 | The resident approves or denies, and the gate sees it | Done: pending, approved, denied, expired and admitted are separate states. The first answer counts |
-| Reach the resident at once | Partly: the request is in their notifications, and clients ask for them. Live delivery and push are open ([#15](https://github.com/host39/neighborhood/issues/15)) |
+| Reach the resident at once | Done: open clients hear of it at once on `/api/events`, and closed ones by push once the server has a key ([ADR-007](../adr/007-live-news-and-push.md)). The gate sees the answer on the same stream |
 
 ## Neighbors, Posts and Attention
 
@@ -57,5 +57,6 @@ These were not specified. Each is one constant or setting.
 | A single pass lasts at most 30 days, a recurring one a year | `packages/core/src/domains/gate/pass.rs` |
 | Visitor records are kept 90 days | `VISITOR_RETENTION_DAYS` |
 | Notifications are kept 90 days | `packages/core/src/domains/notification/service.rs` |
+| Ten devices for each person are told by push, and one is forgotten after 90 days without the app opening | `packages/core/src/domains/push/service.rs` |
 | 20 messages a minute for each sender | `packages/core/src/domains/community/service.rs` |
 | Slots last at most 24 hours and are published at most a year ahead | `packages/core/src/domains/amenity/entities.rs` |

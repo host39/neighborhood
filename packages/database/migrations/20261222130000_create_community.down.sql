@@ -1,4 +1,5 @@
 DROP TABLE
+  push_subscriptions,
   notifications,
   posts,
   messages,

@@ -312,6 +312,7 @@ pub fn contact_settings(settings: core::ContactSettings) -> wire::ContactSetting
         messages: settings.messages,
         calls: settings.calls,
         announcements: settings.announcements,
+        tickets: settings.tickets,
         phone: settings.phone,
     }
 }
@@ -357,6 +358,25 @@ pub fn post(view: core::PostView) -> wire::PostResponse {
         title: view.post.title,
         body: view.post.body,
         created_at: view.post.created_at,
+    }
+}
+
+pub fn live_event(news: &core::News) -> wire::LiveEvent {
+    match news {
+        core::News::Notification(notification) => wire::LiveEvent::Notification {
+            notification: self::notification(notification.clone()),
+        },
+        core::News::VisitorAnswer {
+            request_id,
+            approved,
+        } => wire::LiveEvent::VisitorAnswer {
+            request_id: *request_id,
+            status: if *approved {
+                wire::VisitorRequestStatus::Approved
+            } else {
+                wire::VisitorRequestStatus::Denied
+            },
+        },
     }
 }
 

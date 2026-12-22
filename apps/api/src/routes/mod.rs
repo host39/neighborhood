@@ -9,11 +9,13 @@ pub mod community;
 pub mod convert;
 #[cfg(feature = "docs")]
 pub mod docs;
+pub mod events;
 pub mod gate;
 pub mod health;
 pub mod households;
 pub mod input;
 pub mod notifications;
+pub mod push;
 pub mod tickets;
 
 use neighborhood_contracts::ErrorResponse;
@@ -62,6 +64,8 @@ fn api() -> OpenApiRouter<AppState> {
         .merge(gate::router())
         .merge(community::router())
         .merge(notifications::router())
+        .merge(events::router())
+        .merge(push::router())
 }
 
 #[cfg(test)]
@@ -96,7 +100,7 @@ mod tests {
                 checked += 1;
             }
         }
-        assert!(checked > 45, "only {checked} operations in the document");
+        assert!(checked > 49, "only {checked} operations in the document");
     }
 
     #[tokio::test]

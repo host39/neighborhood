@@ -4,15 +4,19 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use jiff::{SignedDuration, Timestamp};
-use neighborhood_core::{Clock, Environment, GateSettings, LogLevel, SystemClock};
+use neighborhood_core::{
+    Clock, Delivery, Environment, GateSettings, LogLevel, PushAlert, PushSender, SystemClock,
+};
 use neighborhood_database::operations::migrate;
-use neighborhood_database::{DbConfig, DbPool, DbSsl};
+use neighborhood_database::{DbConfig, DbPool, DbSsl, NewsFeed};
 use serde_json::{Value, json};
+use tokio::task::JoinSet;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -20,6 +24,7 @@ use crate::config::{AppConfig, AppState};
 use crate::helpers::auth::testing::{Registering, SETUP_TOKEN, SigningIn, identity};
 use crate::helpers::auth::{Identity, testing};
 use crate::helpers::bootstrap::wire;
+use crate::helpers::{news, push};
 use crate::{AppDependencies, create_app};
 
 /// Local config whose database is unreachable (port 1), so readiness reports `down`.
@@ -45,6 +50,7 @@ pub fn config() -> AppConfig {
             zone: jiff::tz::TimeZone::get("Asia/Kolkata").expect("bundled time zones"),
             retention_days: 90,
         },
+        push: None,
         identity: testing::config(),
     }
 }
@@ -55,9 +61,10 @@ pub async fn app_with(config: AppConfig) -> Router {
     let identity = identity().await;
     let state = wire(
         db,
-        identity.directory(),
+        &identity,
         Arc::new(SystemClock),
         config.gate.clone(),
+        None,
     );
     create_app(AppDependencies {
         config,
@@ -162,6 +169,55 @@ impl Clock for TestClock {
     }
 }
 
+/// A push service that remembers what it was sent. An endpoint with `gone` in it no longer exists,
+/// and the first message to one with `busy` fails.
+#[derive(Default)]
+pub struct Phones(Mutex<Vec<String>>);
+
+impl Phones {
+    pub fn received(&self) -> Vec<String> {
+        self.0.lock().expect("phones").clone()
+    }
+
+    /// Waits until `count` messages have arrived.
+    pub async fn wait(&self, count: usize) -> Vec<String> {
+        let arrived = async {
+            while self.received().len() < count {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), arrived)
+            .await
+            .expect("the messages arrive");
+        self.received()
+    }
+}
+
+#[async_trait]
+impl PushSender for Phones {
+    fn public_key(&self) -> &str {
+        "server-key"
+    }
+
+    fn accepts(&self, endpoint: &str) -> bool {
+        !endpoint.contains("localhost")
+    }
+
+    async fn send(&self, alert: &PushAlert, _now: Timestamp) -> Delivery {
+        let endpoint = alert.subscription.endpoint.clone();
+        let mut received = self.0.lock().expect("phones");
+        let first = !received.contains(&endpoint);
+        received.push(endpoint.clone());
+        if endpoint.contains("gone") {
+            Delivery::Gone
+        } else if endpoint.contains("busy") && first {
+            Delivery::Unavailable
+        } else {
+            Delivery::Accepted
+        }
+    }
+}
+
 pub struct Person {
     pub id: Uuid,
     pub token: String,
@@ -174,6 +230,8 @@ pub struct Community {
     pub app: Router,
     pub state: AppState,
     pub clock: Arc<TestClock>,
+    pub phones: Arc<Phones>,
+    _background: JoinSet<()>,
     pub admin: Person,
     pub gate: Person,
     pub asha: Person,
@@ -196,7 +254,18 @@ impl Community {
         let start = "2026-12-21T04:00:00Z".parse().expect("a time");
         let clock = Arc::new(TestClock(Mutex::new(start)));
         let config = config();
-        let state = wire(db, identity.directory(), clock.clone(), config.gate.clone());
+        let phones = Arc::new(Phones::default());
+        let state = wire(
+            db.clone(),
+            &identity,
+            clock.clone(),
+            config.gate.clone(),
+            Some(phones.clone()),
+        );
+        let mut background = JoinSet::new();
+        let feed = NewsFeed::start(&db).await.expect("listening");
+        background.spawn(news::run(db, feed, state.newsroom.clone()));
+        background.spawn(push::run(Arc::clone(&state.push), state.newsroom.clone()));
         let app = create_app(AppDependencies {
             config,
             state: state.clone(),
@@ -213,6 +282,8 @@ impl Community {
             app,
             state,
             clock,
+            phones,
+            _background: background,
             admin,
             gate,
             asha,
@@ -329,7 +400,7 @@ async fn step(
 }
 
 /// Registers the first account, the administrator, and returns its session token.
-async fn register(app: &Router) -> String {
+pub async fn register(app: &Router) -> String {
     let (client, sent) = Registering::start(PASSWORD);
     let body = json!({ "username": "admin", "registrationRequest": sent });
     let uri = "/api/auth/opaque/register/start";

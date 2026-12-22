@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::gate::VisitorRequestStatus;
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
@@ -14,6 +16,8 @@ pub enum NotificationKind {
     Post,
     /// Somebody waits at the gate.
     VisitorRequest,
+    /// An administrator answered the caller's ticket. For administrators, a resident opened one
+    /// or opened it again.
     Ticket,
     Bill,
     /// An administrator withdrew a slot the household had reserved.
@@ -30,6 +34,24 @@ pub struct NotificationResponse {
     pub subject_id: Uuid,
     pub created_at: Timestamp,
     pub read_at: Option<Timestamp>,
+}
+
+/// What `/api/events` streams, one in each event's `data`.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(
+    tag = "type",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum LiveEvent {
+    /// The caller has a new notification.
+    Notification { notification: NotificationResponse },
+    /// For gate staff: a resident answered for a visitor. `status` is `approved` or `denied`.
+    VisitorAnswer {
+        request_id: Uuid,
+        status: VisitorRequestStatus,
+    },
 }
 
 /// Without `ids`, every notification is marked as read.

@@ -6,6 +6,7 @@ mod pass;
 mod repository;
 mod service;
 
+pub(crate) use crate::domains::gate::entities::ANSWER_MINUTES;
 pub use crate::domains::gate::entities::{
     ImageKind, Photo, RequestFilter, RequestStatus, Visit, VisitFilter, VisitorKind,
     VisitorRequest, VisitorScope,

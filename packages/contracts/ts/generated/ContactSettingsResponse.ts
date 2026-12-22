@@ -12,4 +12,8 @@ calls: boolean,
 /**
  * The caller is told about announcements.
  */
-announcements: boolean, phone: string | null, };
+announcements: boolean, 
+/**
+ * The caller is told about new and reopened tickets. Only matters for administrators.
+ */
+tickets: boolean, phone: string | null, };

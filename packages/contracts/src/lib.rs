@@ -16,6 +16,7 @@ pub mod gate;
 pub mod health;
 pub mod households;
 pub mod notifications;
+pub mod push;
 pub mod tickets;
 
 pub use crate::amenities::{
@@ -42,7 +43,10 @@ pub use crate::households::{
     CreateHouseholdRequest, HomeResponse, HouseholdChoiceResponse, HouseholdDetailsResponse,
     HouseholdResponse, MeResponse, MemberResponse, Role, UpdateHouseholdRequest,
 };
-pub use crate::notifications::{NotificationKind, NotificationResponse, ReadNotificationsRequest};
+pub use crate::notifications::{
+    LiveEvent, NotificationKind, NotificationResponse, ReadNotificationsRequest,
+};
+pub use crate::push::{PushSettingsResponse, SubscribePushRequest, UnsubscribePushRequest};
 pub use crate::tickets::{
     OpenTicketRequest, TicketDetailsResponse, TicketResponse, TicketStatus, TicketUpdateResponse,
     UpdateTicketRequest,

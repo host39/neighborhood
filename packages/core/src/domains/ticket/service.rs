@@ -6,8 +6,9 @@ use crate::domains::household::Residency;
 use crate::domains::notification::{NotificationKind, notify};
 use crate::domains::ticket::entities::{Ticket, TicketDetails, TicketFilter, TicketStatus};
 use crate::domains::ticket::repository::TicketRepository;
+use crate::ports::accounts::Accounts;
 use crate::ports::clock::Clock;
-use crate::shared::actor::Actor;
+use crate::shared::actor::{Actor, Role};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::types::{PaginatedResult, PaginationOptions};
 
@@ -15,6 +16,7 @@ use crate::shared::types::{PaginatedResult, PaginationOptions};
 pub struct TicketService {
     tickets: Arc<dyn TicketRepository>,
     residency: Residency,
+    accounts: Arc<dyn Accounts>,
     clock: Arc<dyn Clock>,
 }
 
@@ -22,11 +24,13 @@ impl TicketService {
     pub fn new(
         tickets: Arc<dyn TicketRepository>,
         residency: Residency,
+        accounts: Arc<dyn Accounts>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             tickets,
             residency,
+            accounts,
             clock,
         }
     }
@@ -59,15 +63,18 @@ impl TicketService {
         body: &str,
     ) -> DomainResult<Ticket> {
         let home = self.residency.require_home(actor, household_id).await?;
+        let now = self.clock.now();
         let ticket = Ticket::open(
             household_id,
             &home.household.label,
             actor.user_id,
             title,
             body,
-            self.clock.now(),
+            now,
         )?;
-        self.tickets.insert(&ticket).await?;
+        let recipients = self.help_desk(actor).await?;
+        let notifications = notify(recipients, NotificationKind::Ticket, ticket.id, now);
+        self.tickets.insert(&ticket, &notifications).await?;
         Ok(ticket)
     }
 
@@ -81,8 +88,14 @@ impl TicketService {
         let ticket = self.find(actor, id).await?;
         let now = self.clock.now();
         let update = ticket.update(actor.user_id, actor.is_administrator(), status, body, now)?;
-        let recipient = (ticket.author_id != actor.user_id).then_some(ticket.author_id);
-        let notifications = notify(recipient, NotificationKind::Ticket, id, now);
+        let recipients = if ticket.author_id != actor.user_id {
+            vec![ticket.author_id]
+        } else if update.status == Some(TicketStatus::Open) {
+            self.help_desk(actor).await?
+        } else {
+            Vec::new()
+        };
+        let notifications = notify(recipients, NotificationKind::Ticket, id, now);
         if !self
             .tickets
             .update(&update, ticket.status, &notifications)
@@ -94,6 +107,17 @@ impl TicketService {
             ));
         }
         self.get(actor, id).await
+    }
+
+    /// The administrators to tell about a ticket the caller raised.
+    async fn help_desk(&self, actor: &Actor) -> DomainResult<Vec<Uuid>> {
+        let watchers = self.tickets.watchers().await?;
+        let accounts = self.accounts.active(&watchers).await?;
+        Ok(accounts
+            .into_iter()
+            .filter(|account| account.role == Role::Administrator && account.id != actor.user_id)
+            .map(|account| account.id)
+            .collect())
     }
 
     async fn find(&self, actor: &Actor, id: Uuid) -> DomainResult<Ticket> {

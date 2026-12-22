@@ -110,24 +110,40 @@ impl TicketRepository for SqlxTicketRepository {
             .map_err(internal("database.tickets.updates.failed"))
     }
 
-    async fn insert(&self, ticket: &Ticket) -> DomainResult<()> {
-        sqlx::query(
-            "INSERT INTO tickets \
-             (created_at, updated_at, id, household_id, author_id, title, body, status) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+    async fn watchers(&self) -> DomainResult<Vec<Uuid>> {
+        sqlx::query_scalar(
+            "SELECT users.id FROM auth.users \
+             LEFT JOIN contact_settings ON contact_settings.user_id = users.id \
+             WHERE coalesce(tickets, true)",
         )
-        .bind(ticket.created_at.to_sqlx())
-        .bind(ticket.updated_at.to_sqlx())
-        .bind(ticket.id)
-        .bind(ticket.household_id)
-        .bind(ticket.author_id)
-        .bind(&ticket.title)
-        .bind(&ticket.body)
-        .bind(ticket.status.as_str())
-        .execute(&self.pool)
+        .fetch_all(&self.pool)
         .await
-        .map_err(internal("database.tickets.insert.failed"))?;
-        Ok(())
+        .map_err(internal("database.tickets.watchers.failed"))
+    }
+
+    async fn insert(&self, ticket: &Ticket, notifications: &[Notification]) -> DomainResult<()> {
+        let save = async {
+            let mut transaction = self.pool.begin().await?;
+            sqlx::query(
+                "INSERT INTO tickets \
+                 (created_at, updated_at, id, household_id, author_id, title, body, status) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            )
+            .bind(ticket.created_at.to_sqlx())
+            .bind(ticket.updated_at.to_sqlx())
+            .bind(ticket.id)
+            .bind(ticket.household_id)
+            .bind(ticket.author_id)
+            .bind(&ticket.title)
+            .bind(&ticket.body)
+            .bind(ticket.status.as_str())
+            .execute(&mut *transaction)
+            .await?;
+            insert_notifications(&mut transaction, notifications).await?;
+            transaction.commit().await
+        };
+        save.await
+            .map_err(internal("database.tickets.insert.failed"))
     }
 
     async fn update(

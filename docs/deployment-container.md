@@ -27,6 +27,18 @@ Run the probe once the server logs `api.server.listening`. On the first start it
 
 The server closes a connection that has not sent its request headers within 10 seconds, holds at most 1,024 connections at once (more wait to be accepted), and answers `408` with `REQUEST_TIMEOUT` when a request, including reading its body, takes longer than 30 seconds (`Limits` in `apps/api/src/helpers/serve.rs`, `REQUEST_TIMEOUT` in `packages/middleware/src/deadline.rs`). Change those values for long uploads or busy servers; the proxy's own timeouts should not be shorter.
 
+### Live Updates and Push
+
+Open clients keep a connection to `/api/events` ([ADR-007](./adr/007-live-news-and-push.md)). The proxy must pass that response on as it arrives. nginx does, because the server sends `X-Accel-Buffering: no`; turn off buffering for the path on other proxies, and keep the proxy's read timeout above 15 seconds. The server holds at most 768 streams, so other requests always find a connection.
+
+The server listens for changes on a database connection of its own. Connect it to PostgreSQL directly, not through a pooler in transaction mode.
+
+To tell residents about a visitor while the app is closed, add a key and a contact to the [environment](./env.md#push). The server then needs outbound HTTPS to the push services. Keep the key in your secret store.
+
+```bash
+docker run --rm neighborhood-api push-key
+```
+
 ## Migrations
 
 By default (`AUTO_MIGRATE=true`), startup applies pending [migrations](./adr/002-database-migrations-and-seed.md) under a PostgreSQL advisory lock before binding the HTTP port. The database account needs schema migration privileges. Back up persistent data before upgrading. Startup never seeds data or changes roles.
@@ -50,7 +62,7 @@ Probe the server from the host or proxy. The runtime image has no shell or HTTP 
 | Liveness | `GET /health` |
 | Readiness | `GET /health/ready` returns `503` if PostgreSQL becomes unreachable after startup |
 
-On `SIGTERM` the server stops accepting connections, gives in-flight requests 8 seconds to finish, drops the rest and closes the pool. `docker stop` kills a container after 10 seconds, so raise its `--time` together with `Limits::shutdown` in `apps/api/src/helpers/serve.rs`.
+On `SIGTERM` the server stops accepting connections, ends the live streams, gives in-flight requests 8 seconds to finish, drops the rest and closes the pool. `docker stop` kills a container after 10 seconds, so raise its `--time` together with `Limits::shutdown` in `apps/api/src/helpers/serve.rs`.
 
 ## Web App
 

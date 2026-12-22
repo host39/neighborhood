@@ -16,6 +16,8 @@ docs = ["dep:utoipa-swagger-ui"]
 [dependencies]
 async-trait = { workspace = true }
 axum = { workspace = true }
+base64 = { workspace = true }
+futures-util = { workspace = true }
 hyper = { workspace = true, features = ["http1", "server"] }
 jiff = { workspace = true }
 hyper-util = { workspace = true, features = ["http1", "server-graceful", "service", "tokio"] }
@@ -24,10 +26,11 @@ neighborhood-core = { workspace = true }
 neighborhood-database = { workspace = true }
 neighborhood-logger = { workspace = true }
 neighborhood-middleware = { workspace = true }
+neighborhood-push = { workspace = true }
 rsauth = { workspace = true, features = ["axum", "password", "postgres"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
 tower = { workspace = true, features = ["util"] }
 tracing = { workspace = true }
 utoipa = { workspace = true }
@@ -39,6 +42,7 @@ uuid = { workspace = true, features = ["serde"] }
 http-body-util = { workspace = true }
 rsauth = { workspace = true, features = ["axum", "password", "postgres", "testing"] }
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

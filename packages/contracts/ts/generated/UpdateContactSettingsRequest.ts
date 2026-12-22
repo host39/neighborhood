@@ -3,4 +3,4 @@
 /**
  * Fields left out stay as they are. A blank phone number removes it.
  */
-export type UpdateContactSettingsRequest = { messages?: boolean, calls?: boolean, announcements?: boolean, phone?: string, };
+export type UpdateContactSettingsRequest = { messages?: boolean, calls?: boolean, announcements?: boolean, tickets?: boolean, phone?: string, };

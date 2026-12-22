@@ -14,6 +14,8 @@ jiff-sqlx = { workspace = true }
 neighborhood-core = { workspace = true }
 neighborhood-logger = { workspace = true }
 rsauth = { workspace = true, features = ["migrate"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true, features = [
   "json",
   "macros",
@@ -26,7 +28,7 @@ sqlx = { workspace = true, features = [
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-uuid = { workspace = true }
+uuid = { workspace = true, features = ["serde"] }
 
 [lints]
 workspace = true

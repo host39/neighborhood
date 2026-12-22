@@ -74,6 +74,7 @@ pub async fn update_settings(
         messages: body.messages,
         calls: body.calls,
         announcements: body.announcements,
+        tickets: body.tickets,
         phone: body.phone,
     };
     let settings = state.community.update_settings(&caller, change).await?;

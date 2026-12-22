@@ -20,6 +20,8 @@ pub struct ContactSettings {
     pub calls: bool,
     /// They are told about administrators' posts.
     pub announcements: bool,
+    /// Administrators are told about new and reopened tickets.
+    pub tickets: bool,
     pub phone: Option<String>,
 }
 
@@ -29,6 +31,7 @@ impl Default for ContactSettings {
             messages: true,
             calls: false,
             announcements: true,
+            tickets: true,
             phone: None,
         }
     }
@@ -40,6 +43,7 @@ pub struct SettingsChange {
     pub messages: Option<bool>,
     pub calls: Option<bool>,
     pub announcements: Option<bool>,
+    pub tickets: Option<bool>,
     pub phone: Option<String>,
 }
 

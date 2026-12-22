@@ -15,6 +15,7 @@ import type { HouseholdChoiceResponse } from "@contracts/generated/HouseholdChoi
 import type { HouseholdDetailsResponse } from "@contracts/generated/HouseholdDetailsResponse";
 import type { HouseholdResponse } from "@contracts/generated/HouseholdResponse";
 import type { IssueBillsResponse } from "@contracts/generated/IssueBillsResponse";
+import type { LiveEvent } from "@contracts/generated/LiveEvent";
 import type { MemberResponse } from "@contracts/generated/MemberResponse";
 import type { MeResponse } from "@contracts/generated/MeResponse";
 import type { MessageResponse } from "@contracts/generated/MessageResponse";
@@ -25,6 +26,7 @@ import type { PassCheckResponse } from "@contracts/generated/PassCheckResponse";
 import type { PassRefusal } from "@contracts/generated/PassRefusal";
 import type { PassResponse } from "@contracts/generated/PassResponse";
 import type { PostResponse } from "@contracts/generated/PostResponse";
+import type { PushSettingsResponse } from "@contracts/generated/PushSettingsResponse";
 import type { RateResponse } from "@contracts/generated/RateResponse";
 import type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 import type { ReservationResponse } from "@contracts/generated/ReservationResponse";
@@ -64,6 +66,7 @@ export type { HouseholdResponse } from "@contracts/generated/HouseholdResponse";
 export type { IssueBillsRequest } from "@contracts/generated/IssueBillsRequest";
 export type { IssueBillsResponse } from "@contracts/generated/IssueBillsResponse";
 export type { ListResponse } from "@contracts/generated/ListResponse";
+export type { LiveEvent } from "@contracts/generated/LiveEvent";
 export type { MemberResponse } from "@contracts/generated/MemberResponse";
 export type { MeResponse } from "@contracts/generated/MeResponse";
 export type { MessageResponse } from "@contracts/generated/MessageResponse";
@@ -77,6 +80,7 @@ export type { PassRefusal } from "@contracts/generated/PassRefusal";
 export type { PassResponse } from "@contracts/generated/PassResponse";
 export type { PostResponse } from "@contracts/generated/PostResponse";
 export type { PublishSlotsRequest } from "@contracts/generated/PublishSlotsRequest";
+export type { PushSettingsResponse } from "@contracts/generated/PushSettingsResponse";
 export type { RateResponse } from "@contracts/generated/RateResponse";
 export type { ReadNotificationsRequest } from "@contracts/generated/ReadNotificationsRequest";
 export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
@@ -88,10 +92,12 @@ export type { SendMessageRequest } from "@contracts/generated/SendMessageRequest
 export type { SetRateRequest } from "@contracts/generated/SetRateRequest";
 export type { SlotInput } from "@contracts/generated/SlotInput";
 export type { SlotResponse } from "@contracts/generated/SlotResponse";
+export type { SubscribePushRequest } from "@contracts/generated/SubscribePushRequest";
 export type { TicketDetailsResponse } from "@contracts/generated/TicketDetailsResponse";
 export type { TicketResponse } from "@contracts/generated/TicketResponse";
 export type { TicketStatus } from "@contracts/generated/TicketStatus";
 export type { TicketUpdateResponse } from "@contracts/generated/TicketUpdateResponse";
+export type { UnsubscribePushRequest } from "@contracts/generated/UnsubscribePushRequest";
 export type { UpdateAmenityRequest } from "@contracts/generated/UpdateAmenityRequest";
 export type { UpdateContactSettingsRequest } from "@contracts/generated/UpdateContactSettingsRequest";
 export type { UpdateHouseholdRequest } from "@contracts/generated/UpdateHouseholdRequest";
@@ -384,6 +390,7 @@ export const contactSettingsResponseSchema = z.object({
   messages: z.boolean(),
   calls: z.boolean(),
   announcements: z.boolean(),
+  tickets: z.boolean(),
   phone: z.string().nullable(),
 }) satisfies z.ZodType<ContactSettingsResponse>;
 
@@ -430,3 +437,16 @@ export const notificationResponseSchema = z.object({
   createdAt: timestamp,
   readAt: timestamp.nullable(),
 }) satisfies z.ZodType<NotificationResponse>;
+
+export const liveEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("notification"), notification: notificationResponseSchema }),
+  z.object({
+    type: z.literal("visitor_answer"),
+    requestId: z.uuid(),
+    status: visitorRequestStatusSchema,
+  }),
+]) satisfies z.ZodType<LiveEvent>;
+
+export const pushSettingsResponseSchema = z.object({
+  publicKey: z.string().nullable(),
+}) satisfies z.ZodType<PushSettingsResponse>;

@@ -94,6 +94,7 @@ See [local checks](CLAUDE.md#local-checks) for Postgres and Bruno integration te
 | `packages/core` | `neighborhood-core` | Domain entities, services, ports, shared errors and types |
 | `packages/database` | `neighborhood-database` | Postgres pool, env, migrations, seed, sqlx repositories |
 | `packages/middleware` | `neighborhood-middleware` | CORS, error handler, request id, request logger |
+| `packages/push` | `neighborhood-push` | Web Push client: encryption, server key and delivery |
 | `packages/logger` | `neighborhood-logger` | tracing subscriber (readable locally, JSON elsewhere) |
 | `packages/contracts` | `neighborhood-contracts` + `@neighborhood/contracts` | Shared DTOs: OpenAPI schemas, TypeScript bindings, Zod schemas |
 

@@ -18,7 +18,8 @@ pub struct TableDoc {
 }
 
 /// Left out on purpose: `messages`, `visitor_photos`, `neighbor_ties` (who blocked whom) and
-/// `notifications` are nobody's business but the people's they are about.
+/// `notifications` are nobody's business but the people's they are about, and whoever knows a row
+/// of `push_subscriptions` can send to that device.
 pub const SCHEMA_TABLES: &[TableDoc] = &[
     TableDoc {
         name: "households",
