@@ -66,7 +66,7 @@ impl WebPush {
     }
 
     fn trusting(config: PushConfig, roots: RootCertStore) -> Result<Self, rustls::Error> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let tls = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
@@ -257,7 +257,7 @@ mod tests {
             generate_simple_self_signed(["localhost".to_owned()]).expect("a certificate");
         let mut roots = RootCertStore::empty();
         roots.add(cert.der().clone()).expect("a root");
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let key = signing_key.serialize_der().try_into().expect("a key");
         let tls = rustls::ServerConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
