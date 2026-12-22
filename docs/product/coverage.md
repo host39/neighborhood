@@ -1,6 +1,6 @@
 # What Covers Each Requirement
 
-Every [requirement](./requirements.md) with what the server does today. The screens for all of it are [#10](https://github.com/host39/neighborhood/issues/10) and their responsiveness is [#11](https://github.com/host39/neighborhood/issues/11). The routes are described in the [OpenAPI document](../openapi.md).
+Every [requirement](./requirements.md) with what covers it. All of it can be done in the web app, except where a row says otherwise. The routes are described in the [OpenAPI document](../openapi.md).
 
 ## Administration and Resident Services
 
@@ -43,7 +43,11 @@ Every [requirement](./requirements.md) with what the server does today. The scre
 | Requirement | State |
 | --- | --- |
 | Self-hosted | Done: one API image and Postgres ([container deployment](../deployment-container.md)) |
-| Fast on phones, with or without Tauri | [#10](https://github.com/host39/neighborhood/issues/10) and [#11](https://github.com/host39/neighborhood/issues/11) |
+| Fast on phones, with or without Tauri | Done as a web app that can be installed, without Tauri. Measured in [ADR-009](../adr/009-web-app-on-every-device.md) |
+
+## Left Out of the Screens
+
+The designs show more than the requirements ask for. These have no data behind them yet: payments and due dates, one search over everything, a list of visitors expected today, several gates, people assigned to tickets and passes as QR codes.
 
 Optional hardening waits for a decision in [#17](https://github.com/host39/neighborhood/issues/17).
 
@@ -58,5 +62,6 @@ These were not specified. Each is one constant or setting.
 | Visitor records are kept 90 days | `VISITOR_RETENTION_DAYS` |
 | Notifications are kept 90 days | `packages/core/src/domains/notification/service.rs` |
 | Ten devices for each person are told by push, and one is forgotten after 90 days without the app opening | `packages/core/src/domains/push/service.rs` |
+| Messages are locked again when the app is opened anew, unless a person keeps them unlocked in that browser | `apps/web/src/encryption/vault.ts` |
 | 20 messages a minute for each sender | `packages/core/src/domains/community/service.rs` |
 | Slots last at most 24 hours and are published at most a year ahead | `packages/core/src/domains/amenity/entities.rs` |

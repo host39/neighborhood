@@ -1,10 +1,13 @@
+import "@web/assets/styles/main.css";
 import { ErrorBoundary } from "@web/components/Error/ErrorBoundary";
-import { Layout } from "@web/components/Layout/Base";
-import { DefaultLoading } from "@web/components/Suspense/DefaultLoading";
+import { SessionGate } from "@web/components/Session/SessionGate";
+import { applyTheme } from "@web/preferences";
 import { AppRouter } from "@web/routes";
-import React, { Suspense } from "react";
+import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+
+applyTheme();
 
 const container = document.getElementById("root");
 if (container) {
@@ -12,11 +15,9 @@ if (container) {
     <React.StrictMode>
       <BrowserRouter>
         <ErrorBoundary>
-          <Layout>
-            <Suspense fallback={<DefaultLoading />}>
-              <AppRouter />
-            </Suspense>
-          </Layout>
+          <SessionGate>
+            <AppRouter />
+          </SessionGate>
         </ErrorBoundary>
       </BrowserRouter>
     </React.StrictMode>
