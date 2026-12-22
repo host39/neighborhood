@@ -23,7 +23,7 @@ Neighborhood is a simple, self-hosted app for running a residential community, a
 
 ## Status
 
-The API is built: sign-in, roles and every workflow above. The [web app](https://github.com/host39/neighborhood/issues/10) is next. [What covers each requirement](./docs/product/coverage.md) says what is done, deferred and open. Nothing is released yet, and the database may be reset between versions before `1.0.0`.
+Every workflow above works in the web app, on phones and computers. [What covers each requirement](./docs/product/coverage.md) says what is done, deferred and open. Nothing is released yet, and the database may be reset between versions before `1.0.0`.
 
 ---
 
@@ -40,13 +40,15 @@ The API is built: sign-in, roles and every workflow above. The [web app](https:/
 ## Quick Start
 
 ```bash
+make tools          # once: the wasm32 target and the wasm-bindgen command
 make setup          # install, copy .env.local files, start Postgres, migrate + seed
+make wasm           # the encryption of the web app
 make dev            # Postgres, API on :3000 + web on :4000
 ```
 
 The API applies pending PostgreSQL migrations before listening. For manual deployment, see [migration settings](./docs/deployment-container.md#migrations).
 
-The first account becomes the administrator. Register it with rsauth's routes under `/api/auth` and the local setup token in `apps/api/.env.sample`. Until the [web app](https://github.com/host39/neighborhood/issues/10) is built, <http://localhost:4000> only shows the API's health. In `local`, the OpenAPI document is at <http://localhost:3000/doc> and Swagger UI at <http://localhost:3000/ui>.
+Open <http://localhost:4000> and create the administrator with the local setup token in `apps/api/.env.sample`. Then add households, and invite residents and gate staff under Accounts. In `local`, the OpenAPI document is at <http://localhost:3000/doc> and Swagger UI at <http://localhost:3000/ui>.
 
 For a single app:
 
@@ -92,7 +94,7 @@ See [local checks](CLAUDE.md#local-checks) for Postgres and Bruno integration te
 | Path | Package | Responsibility |
 | --- | --- | --- |
 | `apps/api` | `neighborhood-api` | axum HTTP server, composition root, sign-in with rsauth, OpenAPI routes and manual commands |
-| `apps/web` | `@neighborhood/web` | Rsbuild and React Router SPA, still the starter page |
+| `apps/web` | `@neighborhood/web` | Web app for residents, administrators and the gate (Rsbuild, React Router) |
 | `packages/core` | `neighborhood-core` | Domain entities, services, ports, shared errors and types |
 | `packages/database` | `neighborhood-database` | Postgres pool, env, migrations, seed, sqlx repositories |
 | `packages/middleware` | `neighborhood-middleware` | CORS, error handler, request id, request logger |
@@ -117,6 +119,8 @@ See [docs/env.md](./docs/env.md) for the full reference. `make setup` copies `ap
 - **Contracts shared with the web app**: [docs/adr/004-contracts-and-type-sharing.md](./docs/adr/004-contracts-and-type-sharing.md)
 - **Migrations and seed**: [docs/adr/002-database-migrations-and-seed.md](./docs/adr/002-database-migrations-and-seed.md)
 - **Authentication**: [docs/adr/005-authentication-with-rsauth.md](./docs/adr/005-authentication-with-rsauth.md) and [roles and residency](./docs/adr/006-roles-and-residency.md)
+- **Encrypted messages**: [docs/adr/008-encrypted-messages.md](./docs/adr/008-encrypted-messages.md)
+- **Web app rather than Tauri**: [docs/adr/009-web-app-on-every-device.md](./docs/adr/009-web-app-on-every-device.md)
 - **Environment variables**: [docs/env.md](./docs/env.md)
 - **OpenAPI / Swagger**: [docs/openapi.md](./docs/openapi.md)
 - [Deploy the API container](./docs/deployment-container.md) with PostgreSQL and a reverse proxy for TLS

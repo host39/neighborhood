@@ -1,0 +1,245 @@
+import {
+  authRoutes,
+  type EnrollmentResponse,
+  enrollmentBodySchema,
+  type InviteUserRequest,
+  opaqueEnrollStartBodySchema,
+  opaqueLoginStartBodySchema,
+  opaquePasswordStartBodySchema,
+  opaqueRegisterStartBodySchema,
+  type SetupStatusResponse,
+  type SignInResponse,
+  setupStatusBodySchema,
+  signInBodySchema,
+  type UpdateUserRequest,
+  type UserResponse,
+  userBodySchema,
+  userListBodySchema,
+} from "@rsauth/contracts";
+import { ApiError, apiFetch, apiSend } from "@web/api/client";
+import API from "@web/api/endpoints";
+
+export type Registration = {
+  username: string;
+  displayName: string;
+  password: string;
+  /** Only for the first account. */
+  setupToken?: string;
+};
+
+/** A session, and what the password opens in the encryption of the account. */
+export type SignedIn = {
+  token: string;
+  password: PasswordKeys;
+};
+
+export type PasswordKeys = {
+  /** What opened the encryption until now. */
+  opens: string;
+  /** What has to open it from now on. The same, unless the password was registered again. */
+  stays: string;
+};
+
+const PEOPLE_PER_PAGE = 100;
+
+/** The password protocol comes with its own WebAssembly, so it loads when somebody needs it. */
+async function loadOpaque() {
+  const opaque = await import("@serenity-kit/opaque");
+  await opaque.ready;
+  return opaque.client;
+}
+
+function post(body?: unknown) {
+  return { method: "POST", body } as const;
+}
+
+function wrongPassword(message: string): ApiError {
+  return new ApiError(message, 401, "INVALID_CREDENTIALS");
+}
+
+export async function fetchSetupStatus(): Promise<SetupStatusResponse> {
+  return (await apiFetch(API.accounts(authRoutes.setup), setupStatusBodySchema)).data;
+}
+
+export async function fetchMe(): Promise<UserResponse> {
+  return (await apiFetch(API.accounts(authRoutes.me), userBodySchema)).data;
+}
+
+/** Signs in over OPAQUE. The password never leaves the browser. */
+export async function signIn(username: string, password: string): Promise<SignedIn> {
+  const client = await loadOpaque();
+  const { clientLoginState, startLoginRequest } = client.startLogin({ password });
+  const { data: step } = await apiFetch(
+    API.accounts(authRoutes.opaqueLoginStart),
+    opaqueLoginStartBodySchema,
+    post({ username, credentialRequest: startLoginRequest })
+  );
+  const login = client.finishLogin({
+    clientLoginState,
+    loginResponse: step.credentialResponse,
+    password,
+  });
+  if (!login) {
+    throw wrongPassword("Wrong username or password.");
+  }
+  const { data } = await apiFetch(
+    API.accounts(authRoutes.opaqueLoginFinish),
+    signInBodySchema,
+    post({ login: step.login, credentialFinalization: login.finishLoginRequest })
+  );
+  const opens = login.exportKey;
+  const stays = data.rekey ? await rekey(data.rekey, data.token, password) : opens;
+  return { token: data.token, password: { opens, stays } };
+}
+
+/** Registers the same password again after the operator changed `AUTH_OPAQUE_SETUP`. */
+async function rekey(grant: string, token: string, password: string): Promise<string> {
+  const client = await loadOpaque();
+  const { clientRegistrationState, registrationRequest } = client.startRegistration({ password });
+  const { data: step } = await apiFetch(
+    API.accounts(authRoutes.opaqueRekeyStart),
+    opaqueRegisterStartBodySchema,
+    { ...post({ rekey: grant, registrationRequest }), token }
+  );
+  const { registrationRecord, exportKey } = client.finishRegistration({
+    clientRegistrationState,
+    registrationResponse: step.registrationResponse,
+    password,
+  });
+  await apiSend(API.accounts(authRoutes.opaqueRekeyFinish), {
+    ...post({ registration: step.registration, registrationRecord }),
+    token,
+  });
+  return exportKey;
+}
+
+export async function register(registration: Registration): Promise<SignInResponse> {
+  const { username, displayName, password, setupToken } = registration;
+  const client = await loadOpaque();
+  const { clientRegistrationState, registrationRequest } = client.startRegistration({ password });
+  const { data: step } = await apiFetch(
+    API.accounts(authRoutes.opaqueRegisterStart),
+    opaqueRegisterStartBodySchema,
+    post({ username, registrationRequest })
+  );
+  const { registrationRecord } = client.finishRegistration({
+    clientRegistrationState,
+    registrationResponse: step.registrationResponse,
+    password,
+  });
+  const { data } = await apiFetch(
+    API.accounts(authRoutes.opaqueRegisterFinish),
+    signInBodySchema,
+    post({ registration: step.registration, displayName, setupToken, registrationRecord })
+  );
+  return data;
+}
+
+/** Sets the first or a new password with what an administrator handed out, and answers whose. */
+export async function enroll(enrollment: string, password: string): Promise<string> {
+  const client = await loadOpaque();
+  const { clientRegistrationState, registrationRequest } = client.startRegistration({ password });
+  const { data: step } = await apiFetch(
+    API.accounts(authRoutes.opaqueEnrollStart),
+    opaqueEnrollStartBodySchema,
+    { ...post({ enrollment, registrationRequest }), token: null }
+  );
+  const { registrationRecord } = client.finishRegistration({
+    clientRegistrationState,
+    registrationResponse: step.registrationResponse,
+    password,
+  });
+  await apiSend(API.accounts(authRoutes.opaqueEnrollFinish), {
+    ...post({ registration: step.registration, registrationRecord }),
+    token: null,
+  });
+  return step.username;
+}
+
+/** Signs out every other device of the person. */
+export async function changePassword(current: string, next: string): Promise<PasswordKeys> {
+  const client = await loadOpaque();
+  const { clientLoginState, startLoginRequest } = client.startLogin({ password: current });
+  const { clientRegistrationState, registrationRequest } = client.startRegistration({
+    password: next,
+  });
+  const { data: step } = await apiFetch(
+    API.accounts(authRoutes.opaquePasswordStart),
+    opaquePasswordStartBodySchema,
+    post({ credentialRequest: startLoginRequest, registrationRequest })
+  );
+  const login = client.finishLogin({
+    clientLoginState,
+    loginResponse: step.credentialResponse,
+    password: current,
+  });
+  if (!login) {
+    throw wrongPassword("The current password is wrong.");
+  }
+  const { registrationRecord, exportKey } = client.finishRegistration({
+    clientRegistrationState,
+    registrationResponse: step.registrationResponse,
+    password: next,
+  });
+  await apiSend(
+    API.accounts(authRoutes.opaquePasswordFinish),
+    post({
+      change: step.change,
+      credentialFinalization: login.finishLoginRequest,
+      registrationRecord,
+    })
+  );
+  return { opens: login.exportKey, stays: exportKey };
+}
+
+export async function renameMe(displayName: string): Promise<UserResponse> {
+  const options = { method: "PATCH", body: { displayName } } as const;
+  return (await apiFetch(API.accounts(authRoutes.me), userBodySchema, options)).data;
+}
+
+/** Ends the session of this browser, or the one of `token`. */
+export function signOut(token?: string): Promise<void> {
+  return apiSend(API.accounts(authRoutes.logout), { ...post(), token });
+}
+
+/** Everyone with an account, by username. For administrators. */
+export async function fetchPeople(signal?: AbortSignal): Promise<UserResponse[]> {
+  const people: UserResponse[] = [];
+  for (;;) {
+    const query = new URLSearchParams({
+      offset: String(people.length),
+      limit: String(PEOPLE_PER_PAGE),
+    });
+    const path = `${API.accounts(authRoutes.users)}?${query}`;
+    const { items, total } = await apiFetch(path, userListBodySchema, { signal });
+    people.push(...items);
+    if (items.length === 0 || people.length >= total) {
+      return people;
+    }
+  }
+}
+
+export function approvePerson(id: string): Promise<void> {
+  return apiSend(API.accounts(authRoutes.approveUser(id)), post());
+}
+
+/** Deletes an account that waits for approval. */
+export function rejectPerson(id: string): Promise<void> {
+  return apiSend(API.accounts(authRoutes.rejectUser(id)), post());
+}
+
+/** Signs the person out everywhere. */
+export function updatePerson(id: string, body: UpdateUserRequest): Promise<void> {
+  return apiSend(API.accounts(authRoutes.user(id)), { method: "PATCH", body });
+}
+
+export async function invitePerson(body: InviteUserRequest): Promise<EnrollmentResponse> {
+  return (await apiFetch(API.accounts(authRoutes.inviteUser), enrollmentBodySchema, post(body)))
+    .data;
+}
+
+/** A link for a new password. The old one stops working once it is used. */
+export async function renewEnrollment(id: string): Promise<EnrollmentResponse> {
+  return (await apiFetch(API.accounts(authRoutes.enrollUser(id)), enrollmentBodySchema, post()))
+    .data;
+}

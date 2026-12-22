@@ -11,20 +11,26 @@
     "check": "pnpm type-check && biome check .",
     "check:fix": "biome check --write .",
     "type-check": "tsc --noEmit",
+    "test": "rstest run",
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@fontsource/inter": "^5.2.8",
     "@neighborhood/contracts": "workspace:*",
+    "@rsauth/contracts": "github:atb00ker/rsauth#d78d451cf807796c44a1da7caabfcf9ea456835b&path:packages/contracts",
+    "@serenity-kit/opaque": "^1.1.0",
     "@tailwindcss/postcss": "^4.3.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",
     "@rsbuild/core": "^2.3.8",
     "@rsbuild/plugin-react": "^2.1.1",
+    "@rstest/core": "^0.12.6",
     "@types/node": "catalog:",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

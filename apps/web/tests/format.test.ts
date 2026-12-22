@@ -1,0 +1,78 @@
+import type { PassResponse } from "@neighborhood/contracts";
+import { describe, expect, test } from "@rstest/core";
+import {
+  formatCode,
+  formatDay,
+  formatMoney,
+  formatWeekly,
+  initials,
+  parseMoney,
+  passState,
+} from "@web/format";
+
+const NOW = new Date(2026, 11, 22, 12, 0);
+
+const PASS: PassResponse = {
+  id: "0",
+  householdId: "0",
+  householdLabel: "B-204",
+  createdBy: null,
+  kind: "guest",
+  visitorName: "Meera",
+  code: "ABCD2345",
+  validFrom: new Date(2026, 11, 22, 10, 0).toISOString(),
+  validUntil: new Date(2026, 11, 22, 18, 0).toISOString(),
+  weekly: null,
+  createdAt: new Date(2026, 11, 21).toISOString(),
+  revokedAt: null,
+  usedAt: null,
+};
+
+describe("money", () => {
+  test("reads what people type in the smallest unit", () => {
+    expect(parseMoney("3.50", "INR")).toBe(350);
+    expect(parseMoney("3,5", "EUR")).toBe(350);
+    expect(parseMoney("1.10", "USD")).toBe(110);
+    expect(parseMoney("500", "JPY")).toBe(500);
+  });
+
+  test("refuses what is no price", () => {
+    for (const text of ["", "0", "-3", "3.505", "1,000.00", "abc"]) {
+      expect(parseMoney(text, "INR")).toBeUndefined();
+    }
+    expect(parseMoney("3", "RUPEE")).toBeUndefined();
+  });
+
+  test("shows as many digits as the currency has", () => {
+    expect(formatMoney(351_000, "USD")).toContain("3,510.00");
+    expect(formatMoney(500, "JPY")).toContain("500");
+  });
+});
+
+test("names the days around today", () => {
+  expect(formatDay(new Date(2026, 11, 22, 0, 1), NOW)).toBe("Today");
+  expect(formatDay(new Date(2026, 11, 21, 23, 59), NOW)).toBe("Yesterday");
+  expect(formatDay(new Date(2026, 11, 23), NOW)).toBe("Tomorrow");
+  expect(formatDay(new Date(2025, 11, 22), NOW)).toContain("2025");
+});
+
+test("tells what a pass is good for", () => {
+  const past = new Date(2026, 11, 20).toISOString();
+  const later = new Date(2026, 11, 22, 15, 0).toISOString();
+  const weekly = { days: ["monday" as const], from: "07:00", to: "09:00" };
+  expect(passState(PASS, NOW)).toBe("active");
+  expect(passState({ ...PASS, usedAt: past }, NOW)).toBe("used");
+  expect(passState({ ...PASS, usedAt: past, weekly }, NOW)).toBe("active");
+  expect(passState({ ...PASS, validFrom: later }, NOW)).toBe("upcoming");
+  expect(passState({ ...PASS, validUntil: past }, NOW)).toBe("expired");
+  expect(passState({ ...PASS, revokedAt: past }, NOW)).toBe("cancelled");
+});
+
+test("writes codes, hours and initials", () => {
+  expect(formatCode("ABCD2345")).toBe("ABCD-2345");
+  expect(formatWeekly({ days: ["wednesday", "monday"], from: "07:00:00", to: "09:30:00" })).toMatch(
+    /^Mon, Wed, 0?7:00.* to 0?9:30/
+  );
+  expect(initials("Priya Anne Shah")).toBe("PS");
+  expect(initials("Priya")).toBe("P");
+});

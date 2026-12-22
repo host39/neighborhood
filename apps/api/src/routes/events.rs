@@ -116,8 +116,9 @@ fn stream(live: Live) -> impl Stream<Item = Result<Event, Infallible>> {
 
 #[cfg(test)]
 mod tests {
+    use axum::body::Body;
     use axum::body::BodyDataStream;
-    use axum::http::{Method, StatusCode};
+    use axum::http::{Method, Request, StatusCode};
     use futures_util::StreamExt;
     use neighborhood_database::DbPool;
     use serde_json::{Value, json};
@@ -168,6 +169,16 @@ mod tests {
         assert_eq!(event["notification"], listed[0]);
         assert_eq!(event["notification"]["subjectId"], waiting.to_string());
         assert!(!event.to_string().contains("Meera"));
+
+        let photo = Request::builder()
+            .method(Method::PUT)
+            .uri(format!("/api/visitor-requests/{waiting}/photo"))
+            .header("authorization", format!("Bearer {}", c.gate.token))
+            .body(Body::from(b"\x89PNG\r\n\x1a\nrest".to_vec()))
+            .expect("request");
+        let saved = send(c.app.clone(), photo).await;
+        assert_eq!(saved.status, StatusCode::NO_CONTENT);
+        assert_eq!(asha.next().await, Some(event), "told again for the photo");
 
         let decision = format!("/api/visitor-requests/{waiting}/decision");
         for status in [StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY] {

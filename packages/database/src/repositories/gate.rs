@@ -351,13 +351,21 @@ impl GateRepository for SqlxGateRepository {
     }
 
     async fn save_photo(&self, request_id: Uuid, photo: &Photo) -> DomainResult<()> {
+        // Residents who have the request on the screen already hear of it again, to see the photo.
         sqlx::query(
-            "INSERT INTO visitor_photos (request_id, kind, bytes) VALUES ($1, $2, $3) \
-             ON CONFLICT (request_id) DO UPDATE SET kind = excluded.kind, bytes = excluded.bytes",
+            "WITH saved AS ( \
+               INSERT INTO visitor_photos (request_id, kind, bytes) VALUES ($1, $2, $3) \
+               ON CONFLICT (request_id) DO UPDATE \
+                 SET kind = excluded.kind, bytes = excluded.bytes RETURNING request_id \
+             ) SELECT pg_notify($4, json_build_object('type', 'notification', 'id', id, \
+               'user_id', user_id, 'subject_id', subject_id, 'kind', notifications.kind, \
+               'created_at', created_at)::text) \
+             FROM saved JOIN notifications ON subject_id = request_id",
         )
         .bind(request_id)
         .bind(photo.kind.as_str())
         .bind(&photo.bytes)
+        .bind(CHANNEL)
         .execute(&self.pool)
         .await
         .map_err(internal("database.gate.save-photo.failed"))?;

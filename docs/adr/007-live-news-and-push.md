@@ -11,7 +11,7 @@ A visitor waits at the gate until a resident answers, for at most 15 minutes. Th
 ## Decision
 
 - **Postgres carries the news.** The statement that saves a notification or an answer also calls `pg_notify`, in the same transaction. News is heard only when the change is saved, and by every server. It holds ids, never a name.
-- **Open clients read a stream.** `GET /api/events` sends server-sent events: the caller's own notifications, word of a new message without the message, and for gate staff every answer to a visitor request. It takes the bearer token like any other route, so a browser reads it with `fetch`, because `EventSource` cannot send the header.
+- **Open clients read a stream.** `GET /api/events` sends server-sent events: the caller's own notifications, word of a new message without the message, and for gate staff every answer to a visitor request. A photo is sent after the request, so its notification is told a second time then. It takes the bearer token like any other route, so a browser reads it with `fetch`, because `EventSource` cannot send the header.
 - **A stream may end at any time, and the lists are the truth.** The server ends every stream when it may have missed something. A client connects first, then loads its lists, and does the same after each end.
 - **A stream ends with its session.** The session is checked again before each event, and every 15 seconds on a quiet stream.
 - **Closed clients get Web Push.** It is an open standard that browsers speak to their maker's service and that UnifiedPush speaks to a service of one's own, such as ntfy. The server needs a key it makes itself (`server push-key`) and no account anywhere. Without the key, push is off and everything else works.
