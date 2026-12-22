@@ -29,8 +29,8 @@ hyper = "1.13.0"
 hyper-util = "0.1.21"
 # The 0.2 line, which rsauth, ts-rs (`jiff-impl`) and utoipa (`jiff_0_2`) share. `jiff-sqlx` maps
 # it to Postgres types.
-jiff = { version = "0.2.46", default-features = false, features = ["std", "serde"] }
-jiff-sqlx = { version = "0.2.2", default-features = false, features = ["postgres"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
+jiff-sqlx = { version = "1.0.0", default-features = false, features = ["postgres"] }
 # A certificate for the TLS server of the push tests.
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 # The provider sqlx uses too. It signs and encrypts Web Push messages and carries their TLS.
