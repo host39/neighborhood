@@ -126,6 +126,7 @@ pub fn wire(
             Arc::new(SqlxCommunityRepository::new(db.clone())),
             residency,
             accounts.clone(),
+            Arc::new(identity.key_groups()),
             Arc::clone(&clock),
         )),
         notifications: Arc::new(NotificationService::new(

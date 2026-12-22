@@ -7,6 +7,7 @@
 //! - [`Caller`] turns the signed-in account into core's [`Actor`].
 //! - [`Session`] lets a stream ask again who the caller is, long after the guard ran.
 //! - [`Directory`] is core's `Accounts` port, through rsauth's service and never its tables.
+//! - [`Keyrings`] is core's `KeyGroups` port, through rsauth's sharing service.
 
 use std::sync::Arc;
 
@@ -15,16 +16,19 @@ use axum::extract::FromRequestParts;
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::routing::Router;
-use neighborhood_core::{Account, Accounts, Actor, BoxError, DomainError, DomainResult, Role};
+use neighborhood_core::{
+    Account, Accounts, Actor, BoxError, DomainError, DomainResult, KeyGroups, Role,
+};
 use neighborhood_database::{DbPool, Env};
 use neighborhood_middleware::{HttpError, method_not_allowed};
-use rsauth::{AuthConfig, AuthService, AuthUser, RsAuth};
+use rsauth::{AuthConfig, AuthService, AuthUser, GroupId, RsAuth, SharingService};
 use utoipa_axum::router::OpenApiRouter;
 use uuid::Uuid;
 
 use crate::config::AppState;
 
 const ENCRYPTION_KEY: &str = "AUTH_ENCRYPTION_KEY";
+const VAULT: &str = "AUTH_VAULT";
 
 /// rsauth's settings, from its `AUTH_*` variables (documented in `docs/env.md`).
 #[derive(Clone, Debug)]
@@ -32,12 +36,15 @@ pub struct IdentityConfig(AuthConfig);
 
 impl IdentityConfig {
     /// Fails with the name of every invalid variable. rsauth stores names in plain text without
-    /// `AUTH_ENCRYPTION_KEY`, so the key is required here.
+    /// `AUTH_ENCRYPTION_KEY`, so the key is required here. The vault is always on: messages
+    /// between neighbors need it (ADR-008).
     pub fn parse(env: &Env) -> Result<Self, Vec<&'static str>> {
         if env.get(ENCRYPTION_KEY).is_none() {
             return Err(vec![ENCRYPTION_KEY]);
         }
-        AuthConfig::parse(env.vars())
+        let mut vars = env.vars().clone();
+        vars.insert(VAULT.to_owned(), "true".to_owned());
+        AuthConfig::parse(&vars)
             .map(Self)
             .map_err(|error| error.fields)
     }
@@ -82,6 +89,11 @@ impl Identity {
     /// Core's `Accounts` port.
     pub fn directory(&self) -> Directory {
         Directory(Arc::clone(self.0.service()))
+    }
+
+    /// Core's `KeyGroups` port.
+    pub fn key_groups(&self) -> Keyrings {
+        Keyrings(self.0.sharing().cloned())
     }
 
     /// What [`Session`] checks its token with.
@@ -198,6 +210,28 @@ impl Accounts for Directory {
     }
 }
 
+/// The sharing groups of rsauth.
+#[derive(Clone)]
+pub struct Keyrings(Option<Arc<SharingService>>);
+
+#[async_trait]
+impl KeyGroups for Keyrings {
+    async fn key(&self, group_id: Uuid, people: [Uuid; 2]) -> DomainResult<Option<String>> {
+        const FAILED: &str = "api.auth.key-group.failed";
+        let failed = |error| DomainError::internal(FAILED, error);
+        let sharing = self
+            .0
+            .as_ref()
+            .ok_or_else(|| DomainError::internal(FAILED, "the vault is off"))?;
+        let group = GroupId::from(group_id);
+        let [first, second] = people.map(|id| sharing.membership(group, rsauth::UserId::from(id)));
+        let (first, second) = tokio::try_join!(first, second).map_err(failed)?;
+        Ok(first
+            .and(second)
+            .map(|membership| membership.kid.as_str().to_owned()))
+    }
+}
+
 /// rsauth on in-memory fakes, for route tests without Postgres, and the client side of its
 /// password sign-in (OPAQUE).
 #[cfg(test)]
@@ -219,6 +253,7 @@ pub(crate) mod testing {
         IdentityConfig(
             AuthConfig::builder()
                 .setup_token(SETUP_TOKEN)
+                .vault(true)
                 .opaque_setup(OPAQUE_SETUP)
                 .encryption(EncryptionConfig::new(ENCRYPTION_KEY).expect("a valid key"))
                 .build()

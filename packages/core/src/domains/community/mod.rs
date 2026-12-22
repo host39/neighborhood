@@ -6,7 +6,7 @@ mod service;
 
 pub use crate::domains::community::entities::{
     ContactSettings, Conversation, Message, Neighbor, NeighborRecord, Post, PostView,
-    SettingsChange, Tie,
+    SealedMessage, SettingsChange, Tie,
 };
 pub use crate::domains::community::repository::CommunityRepository;
 pub use crate::domains::community::service::CommunityService;

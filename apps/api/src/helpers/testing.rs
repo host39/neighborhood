@@ -15,6 +15,7 @@ use neighborhood_core::{
 };
 use neighborhood_database::operations::migrate;
 use neighborhood_database::{DbConfig, DbPool, DbSsl, NewsFeed};
+use neighborhood_vault::{Failure, People, Vault, new_recovery_key};
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
 use tower::ServiceExt;
@@ -359,6 +360,136 @@ impl Community {
     /// A time this many minutes from now.
     pub fn at(&self, minutes: i64) -> Timestamp {
         self.clock.now() + SignedDuration::from_mins(minutes)
+    }
+}
+
+/// A resident's device with the web app's own encryption, unlocked.
+pub struct Device {
+    user_id: String,
+    vault: Vault,
+    pub people: People,
+    recovery_key: String,
+}
+
+const VAULT: &str = "/api/auth/vault";
+const SHARING: &str = "/api/auth/sharing";
+const GROUPS: &str = "/api/auth/sharing/groups";
+
+fn json_text(text: &str) -> Value {
+    serde_json::from_str(text).expect("JSON")
+}
+
+impl Device {
+    /// Turns encryption on for `person`.
+    pub async fn first(c: &Community, person: &Person) -> Self {
+        let user_id = person.id.to_string();
+        let vault = Vault::generate();
+        let recovery_key = new_recovery_key();
+        let export_key = "A".repeat(86);
+        let body = vault
+            .create(&export_key, &recovery_key, 1)
+            .expect("a vault");
+        c.post(person, VAULT, json_text(&body))
+            .await
+            .data(StatusCode::CREATED);
+        let mut device = Self {
+            people: People::start(&user_id).expect("a sharing key"),
+            user_id,
+            vault,
+            recovery_key,
+        };
+        device.save(c, person).await;
+        device
+    }
+
+    /// Another device of the same person, which only has the recovery key.
+    pub async fn second(&self, c: &Community, person: &Person) -> Self {
+        let header = c.get(person, VAULT).await.data(StatusCode::OK).to_string();
+        let vault =
+            Vault::unlock(&header, "recovery_key", &self.recovery_key, 0).expect("unlocked");
+        let stored = c.get(person, SHARING).await.data(StatusCode::OK);
+        let people = People::open(vault.keys(), &self.user_id, &stored.to_string(), 0);
+        Self {
+            people: people.expect("the sharing key"),
+            user_id: self.user_id.clone(),
+            vault,
+            recovery_key: self.recovery_key.clone(),
+        }
+    }
+
+    pub async fn save(&mut self, c: &Community, person: &Person) {
+        let body = self.people.save(self.vault.keys()).expect("a request");
+        let stored = c.put(person, SHARING, Some(json_text(&body))).await;
+        let revision = stored.data(StatusCode::OK)["revision"].as_i64();
+        self.people.saved(revision.expect("a revision"));
+    }
+
+    /// Another sharing key in place of the one the neighbors know.
+    pub async fn replace_key(&mut self, c: &Community, person: &Person) {
+        let revision = self.people.revision();
+        self.people = People::start(&self.user_id).expect("a sharing key");
+        self.people.saved(revision);
+        self.save(c, person).await;
+    }
+
+    /// The public key the server hands out for `other`.
+    pub async fn key(c: &Community, person: &Person, other: &Person) -> String {
+        let uri = format!("{SHARING}/people/{}", other.id);
+        c.get(person, &uri).await.data(StatusCode::OK).to_string()
+    }
+
+    /// A conversation key for `person` and `other`, whose sharing key is accepted.
+    pub async fn talk_to(&mut self, c: &Community, person: &Person, other: &Person) -> String {
+        let key = Self::key(c, person, other).await;
+        let account = other.id.to_string();
+        let accepted = self.people.accept(&account, &key, false);
+        accepted.expect("accepted");
+        let (group, body) = self.people.create_group(&account, &key).expect("a group");
+        c.post(person, GROUPS, json_text(&body))
+            .await
+            .data(StatusCode::CREATED);
+        self.save(c, person).await;
+        group
+    }
+
+    /// Opens the conversation key that a message names.
+    pub async fn open(
+        &mut self,
+        c: &Community,
+        person: &Person,
+        group: &str,
+    ) -> Result<(), Failure> {
+        let from = self.people.epoch(group);
+        let from = from.map_or_else(String::new, |epoch| format!("?from={epoch}"));
+        let state = c.get(person, &format!("{GROUPS}/{group}{from}")).await;
+        let state = state.data(StatusCode::OK).to_string();
+        self.people.open_group(group, &state)
+    }
+
+    /// The body that sends `text` to `other`.
+    pub fn seal(&self, group: &str, other: &Person, text: &str) -> Value {
+        let id = Uuid::now_v7().to_string();
+        let envelope = self
+            .people
+            .seal(group, &id, &other.id.to_string(), text)
+            .expect("sealed");
+        json!({
+            "id": id,
+            "groupId": group,
+            "kid": envelope.kid,
+            "sealed": envelope.sealed,
+        })
+    }
+
+    pub fn unseal(&self, message: &Value) -> Result<String, Failure> {
+        let envelope = json!({ "kid": message["kid"], "sealed": message["sealed"] });
+        self.people.unseal(
+            &text(message, "groupId"),
+            &text(message, "id"),
+            &text(message, "senderId"),
+            &text(message, "recipientId"),
+            &serde_json::from_value(envelope).expect("an envelope"),
+        )
     }
 }
 

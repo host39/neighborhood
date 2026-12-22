@@ -331,10 +331,12 @@ pub fn neighbor(neighbor: core::Neighbor) -> wire::NeighborResponse {
 
 pub fn message(message: core::Message) -> wire::MessageResponse {
     wire::MessageResponse {
-        id: message.id,
+        id: message.content.id,
         sender_id: message.sender_id,
         recipient_id: message.recipient_id,
-        body: message.body,
+        group_id: message.content.group_id,
+        kid: message.content.kid,
+        sealed: message.content.sealed,
         created_at: message.created_at,
         read_at: message.read_at,
     }
@@ -361,7 +363,8 @@ pub fn post(view: core::PostView) -> wire::PostResponse {
     }
 }
 
-pub fn live_event(news: &core::News) -> wire::LiveEvent {
+/// `news` as `caller`, whom it concerns, hears it.
+pub fn live_event(news: &core::News, caller: &core::Actor) -> wire::LiveEvent {
     match news {
         core::News::Notification(notification) => wire::LiveEvent::Notification {
             notification: self::notification(notification.clone()),
@@ -375,6 +378,16 @@ pub fn live_event(news: &core::News) -> wire::LiveEvent {
                 wire::VisitorRequestStatus::Approved
             } else {
                 wire::VisitorRequestStatus::Denied
+            },
+        },
+        core::News::Message {
+            sender_id,
+            recipient_id,
+        } => wire::LiveEvent::Message {
+            user_id: if *sender_id == caller.user_id {
+                *recipient_id
+            } else {
+                *sender_id
             },
         },
     }

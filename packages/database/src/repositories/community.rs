@@ -3,12 +3,14 @@ use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 use neighborhood_core::{
     CommunityRepository, ContactSettings, Conversation, DomainError, DomainResult, Message,
-    NeighborRecord, Notification, PaginatedResult, PaginationOptions, Post, SettingsChange, Tie,
+    NeighborRecord, Notification, PaginatedResult, PaginationOptions, Post, SealedMessage,
+    SettingsChange, Tie,
 };
 use sqlx::Row;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
+use crate::news::CHANNEL;
 use crate::repositories::shared::{
     Columns, count, insert_notifications, internal, orphaned, window,
 };
@@ -72,10 +74,14 @@ fn neighbor(row: &PgRow) -> sqlx::Result<NeighborRecord> {
 
 fn message(row: &PgRow) -> sqlx::Result<Message> {
     Ok(Message {
-        id: row.try_get("id")?,
         sender_id: row.try_get("sender_id")?,
         recipient_id: row.try_get("recipient_id")?,
-        body: row.try_get("body")?,
+        content: SealedMessage {
+            id: row.try_get("id")?,
+            group_id: row.try_get("group_id")?,
+            kid: row.try_get("kid")?,
+            sealed: row.try_get("sealed")?,
+        },
         created_at: row.time("created_at")?,
         read_at: row.optional_time("read_at")?,
     })
@@ -218,20 +224,27 @@ impl CommunityRepository for SqlxCommunityRepository {
         Ok(u32::try_from(sent).unwrap_or(u32::MAX))
     }
 
-    async fn insert_message(&self, message: &Message) -> DomainResult<()> {
-        sqlx::query(
-            "INSERT INTO messages (created_at, id, sender_id, recipient_id, body) \
-             VALUES ($1, $2, $3, $4, $5)",
+    async fn insert_message(&self, message: &Message) -> DomainResult<bool> {
+        let saved = sqlx::query(
+            "WITH saved AS ( \
+               INSERT INTO messages (created_at, id, sender_id, recipient_id, group_id, kid, sealed) \
+               VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING \
+               RETURNING sender_id, recipient_id \
+             ) SELECT pg_notify($8, json_build_object('type', 'message', \
+               'sender_id', sender_id, 'recipient_id', recipient_id)::text) FROM saved",
         )
         .bind(message.created_at.to_sqlx())
-        .bind(message.id)
+        .bind(message.content.id)
         .bind(message.sender_id)
         .bind(message.recipient_id)
-        .bind(&message.body)
+        .bind(message.content.group_id)
+        .bind(&message.content.kid)
+        .bind(&message.content.sealed)
+        .bind(CHANNEL)
         .execute(&self.pool)
         .await
         .map_err(internal("database.community.insert-message.failed"))?;
-        Ok(())
+        Ok(saved.rows_affected() == 1)
     }
 
     async fn conversations(
@@ -248,8 +261,8 @@ impl CommunityRepository for SqlxCommunityRepository {
                  SELECT *, recipient_id AS other_id FROM messages WHERE sender_id = $1 \
                  UNION ALL \
                  SELECT *, sender_id AS other_id FROM messages WHERE recipient_id = $1 \
-               ) AS own ORDER BY other_id, id DESC \
-             ) AS last ORDER BY id DESC LIMIT $2 OFFSET $3",
+               ) AS own ORDER BY other_id, created_at DESC, id DESC \
+             ) AS last ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3",
         )
         .bind(user_id)
         .bind(limit)
@@ -289,7 +302,7 @@ impl CommunityRepository for SqlxCommunityRepository {
         let rows = sqlx::query(
             "SELECT * FROM messages WHERE (sender_id = $1 AND recipient_id = $2) \
                OR (sender_id = $2 AND recipient_id = $1) \
-             ORDER BY id DESC LIMIT $3 OFFSET $4",
+             ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4",
         )
         .bind(user_id)
         .bind(other)

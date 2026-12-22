@@ -62,14 +62,14 @@ impl Live {
             if let Some(news) = news
                 && news.concerns(&self.caller)
             {
-                return Some(convert::live_event(&news));
+                return Some(convert::live_event(&news, &self.caller));
             }
         }
     }
 }
 
-/// The caller's new notifications, and for gate staff every answer to a visitor request, within
-/// moments. Each event's `data` is one `LiveEvent`. Connect first, then load the lists, so nothing
+/// The caller's new notifications and messages, and for gate staff every answer to a visitor
+/// request, within moments. Each event's `data` is one `LiveEvent`. Connect first, then load the lists, so nothing
 /// falls in between. The stream ends with the session, after half an hour, when the caller opens a
 /// seventh one, and whenever something may have been missed: connect again and load the lists again.
 #[utoipa::path(
@@ -124,7 +124,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::helpers::testing::{Community, Person, app, id, register, request, send};
+    use crate::helpers::testing::{Community, Device, Person, app, id, register, request, send};
 
     struct Open(BodyDataStream);
 
@@ -186,6 +186,25 @@ mod tests {
         for open in [&mut asha, &mut ravi] {
             let event = open.next().await.expect("an event");
             assert_eq!(event["notification"]["kind"], "announcement");
+        }
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn a_message_arrives_at_both_people(db: DbPool) {
+        let c = Community::new(db).await;
+        let mut writer = Device::first(&c, &c.asha).await;
+        Device::first(&c, &c.ravi).await;
+        let group = writer.talk_to(&c, &c.asha, &c.ravi).await;
+        let mut asha = Open::new(&c, &c.asha).await;
+        let mut ravi = Open::new(&c, &c.ravi).await;
+        let uri = format!("/api/conversations/{}", c.ravi.id);
+        c.post(&c.asha, &uri, writer.seal(&group, &c.ravi, "Hello"))
+            .await
+            .data(StatusCode::CREATED);
+        for (open, other) in [(&mut asha, c.ravi.id), (&mut ravi, c.asha.id)] {
+            let expected = json!({ "type": "message", "userId": other });
+            assert_eq!(open.next().await, Some(expected));
         }
     }
 

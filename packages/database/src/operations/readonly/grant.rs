@@ -196,7 +196,7 @@ mod tests {
             .await?;
         for hidden in [
             "SELECT code FROM passes",
-            "SELECT body FROM messages",
+            "SELECT sealed FROM messages",
             "SELECT id FROM auth.users",
         ] {
             let error = sqlx::query(hidden)

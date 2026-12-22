@@ -12,14 +12,23 @@ pub enum News {
         request_id: Uuid,
         approved: bool,
     },
+    /// Somebody wrote to a neighbor.
+    Message {
+        sender_id: Uuid,
+        recipient_id: Uuid,
+    },
 }
 
 impl News {
-    /// People hear of their own notifications, and staff of every answer.
+    /// People hear of their own notifications and conversations, and staff of every answer.
     pub fn concerns(&self, actor: &Actor) -> bool {
         match self {
             Self::Notification(notification) => notification.user_id == actor.user_id,
             Self::VisitorAnswer { .. } => actor.is_staff(),
+            Self::Message {
+                sender_id,
+                recipient_id,
+            } => [*sender_id, *recipient_id].contains(&actor.user_id),
         }
     }
 }
@@ -59,5 +68,13 @@ mod tests {
         assert!(answer.concerns(&gate));
         assert!(answer.concerns(&administrator));
         assert!(!answer.concerns(&resident));
+
+        let message = News::Message {
+            sender_id: resident.user_id,
+            recipient_id: Uuid::now_v7(),
+        };
+        assert!(message.concerns(&resident));
+        assert!(!message.concerns(&gate));
+        assert!(!message.concerns(&administrator));
     }
 }

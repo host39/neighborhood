@@ -28,6 +28,10 @@ enum Payload {
         request_id: Uuid,
         approved: bool,
     },
+    Message {
+        sender_id: Uuid,
+        recipient_id: Uuid,
+    },
 }
 
 fn news(payload: &str) -> DomainResult<News> {
@@ -56,6 +60,13 @@ fn news(payload: &str) -> DomainResult<News> {
         } => News::VisitorAnswer {
             request_id,
             approved,
+        },
+        Payload::Message {
+            sender_id,
+            recipient_id,
+        } => News::Message {
+            sender_id,
+            recipient_id,
         },
     })
 }

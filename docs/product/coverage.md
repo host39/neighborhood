@@ -32,7 +32,7 @@ Every [requirement](./requirements.md) with what the server does today. The scre
 
 | Requirement | State |
 | --- | --- |
-| Find neighbors and write to them | Done: `/api/directory` and `/api/conversations` |
+| Find neighbors and write to them | Done: `/api/directory` and `/api/conversations`. Messages are encrypted from device to device ([ADR-008](../adr/008-encrypted-messages.md)) |
 | Messages on by default, with opting out and blocking | Done: a message to somebody who blocked the sender or turned messages off is refused, not hidden |
 | Calls off by default | Done: "calls" shows the person's phone number to neighbors. Calls inside the app are deferred: not specified |
 | Community and resident posts | Done: `/api/posts` |

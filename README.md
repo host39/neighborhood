@@ -17,7 +17,7 @@ Neighborhood is a simple, self-hosted app for running a residential community, a
 - **Amenities**: a catalog of shared spaces and reservations.
 - **Help desk**: tickets that residents raise with the administrator.
 - **Gate**: guest, delivery and recurring passes, and resident approval for unplanned visitors.
-- **Community**: a neighbor directory where residents choose who can contact them, posts, and quiet notification settings.
+- **Community**: a neighbor directory where residents choose who can contact them, end-to-end encrypted messages, posts, and quiet notification settings.
 
 ---
 
@@ -73,6 +73,8 @@ make dev-web        # web only on :4000
 | `make migrations` | Scaffold a migration pair (`name=create_widgets`) |
 | `make contracts` | Regenerate TypeScript bindings from the Rust contracts |
 | `pnpm db:stop` / `pnpm db:reset` | Stop or reset the Postgres container |
+| `make tools` | Install the wasm32 target and the `wasm-bindgen` command |
+| `make wasm` | Build the encryption of the web app to WebAssembly |
 | `make test` | Rust and TypeScript unit tests |
 | `make check` | Format, lint, type-check, run unit tests, and check dependency boundaries |
 | `make audit` | Dependency advisories, licenses, and sources by `deny.toml`, plus `pnpm audit --prod` (needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and the network; the Security workflow runs the same) |
@@ -95,6 +97,7 @@ See [local checks](CLAUDE.md#local-checks) for Postgres and Bruno integration te
 | `packages/database` | `neighborhood-database` | Postgres pool, env, migrations, seed, sqlx repositories |
 | `packages/middleware` | `neighborhood-middleware` | CORS, error handler, request id, request logger |
 | `packages/push` | `neighborhood-push` | Web Push client: encryption, server key and delivery |
+| `packages/vault` | `neighborhood-vault` | Client side of encrypted messages, for the web app as WebAssembly |
 | `packages/logger` | `neighborhood-logger` | tracing subscriber (readable locally, JSON elsewhere) |
 | `packages/contracts` | `neighborhood-contracts` + `@neighborhood/contracts` | Shared DTOs: OpenAPI schemas, TypeScript bindings, Zod schemas |
 
