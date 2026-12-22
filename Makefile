@@ -1,10 +1,11 @@
-.PHONY: help install update update-latest setup dev dev-api dev-web run-api migrate seed migrations contracts test audit check build clean
+.PHONY: help install update update-latest setup dev dev-api dev-web run-api migrate seed migrations contracts tools wasm test audit check build clean
 
 .DEFAULT_GOAL := help
 
 API_ENV := apps/api/.env.local
 WITH_API_ENV := bash scripts/with-env.sh $(API_ENV)
 CONTRACTS_TS := packages/contracts/ts/generated
+WASM_BINDGEN := $(shell sed -n 's/^wasm-bindgen = "=\(.*\)"/\1/p' Cargo.toml)
 
 help:
 	@echo "Targets:"
@@ -19,6 +20,8 @@ help:
 	@echo "  seed           Apply local SQL seed files"
 	@echo "  migrations     Scaffold a migration pair (name=<name>)"
 	@echo "  contracts      Regenerate TypeScript bindings from Rust contracts"
+	@echo "  tools          Install the wasm32 target and the wasm-bindgen command"
+	@echo "  wasm           Build the encryption of the web app to WebAssembly"
 	@echo "  test           Rust and TypeScript unit tests"
 	@echo "  audit          Dependency advisories, licenses, and sources (needs cargo-deny and the network)"
 	@echo "  check          Format, lint, type-check, test, and check dependency boundaries"
@@ -70,6 +73,13 @@ migrations:
 contracts:
 	rm -rf $(CONTRACTS_TS)
 	cargo test -q -p neighborhood-contracts export_bindings
+
+tools:
+	rustup target add wasm32-unknown-unknown
+	cargo install wasm-bindgen-cli --version $(WASM_BINDGEN) --locked
+
+wasm:
+	bash scripts/build-wasm.sh
 
 test:
 	cargo test --workspace

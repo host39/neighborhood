@@ -5,13 +5,15 @@ use jiff::ToSpan;
 use uuid::Uuid;
 
 use crate::domains::community::entities::{
-    ContactSettings, Conversation, Message, Neighbor, Post, PostView, SettingsChange, Tie,
+    ContactSettings, Conversation, Message, Neighbor, Post, PostView, SealedMessage,
+    SettingsChange, Tie,
 };
 use crate::domains::community::repository::CommunityRepository;
 use crate::domains::household::Residency;
 use crate::domains::notification::{NotificationKind, notify};
 use crate::ports::accounts::Accounts;
 use crate::ports::clock::Clock;
+use crate::ports::keys::KeyGroups;
 use crate::shared::actor::{Actor, Role};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::types::{PaginatedResult, PaginationOptions};
@@ -22,6 +24,7 @@ pub struct CommunityService {
     community: Arc<dyn CommunityRepository>,
     residency: Residency,
     accounts: Arc<dyn Accounts>,
+    keys: Arc<dyn KeyGroups>,
     clock: Arc<dyn Clock>,
 }
 
@@ -30,12 +33,14 @@ impl CommunityService {
         community: Arc<dyn CommunityRepository>,
         residency: Residency,
         accounts: Arc<dyn Accounts>,
+        keys: Arc<dyn KeyGroups>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             community,
             residency,
             accounts,
+            keys,
             clock,
         }
     }
@@ -141,11 +146,23 @@ impl CommunityService {
         self.community.messages(actor.user_id, user_id, page).await
     }
 
-    /// Refused, and not kept, when either side blocked the other or turned messages off.
-    pub async fn send(&self, actor: &Actor, user_id: Uuid, body: &str) -> DomainResult<Message> {
+    /// Refused, and not kept, when either side blocked the other or turned messages off, and
+    /// when it is not sealed under the current key of a group they are both in.
+    pub async fn send(
+        &self,
+        actor: &Actor,
+        user_id: Uuid,
+        content: SealedMessage,
+    ) -> DomainResult<Message> {
         self.residency.require_resident(actor).await?;
         let now = self.clock.now();
-        let message = Message::new(actor.user_id, user_id, body, now)?;
+        let message = Message {
+            sender_id: actor.user_id,
+            recipient_id: user_id,
+            content: content.validate()?,
+            created_at: now,
+            read_at: None,
+        };
         let missing = || DomainError::not_found("Neighbor", user_id.to_string());
         let neighbor = self
             .community
@@ -174,6 +191,14 @@ impl CommunityService {
                 "MESSAGES_REFUSED",
             ));
         }
+        let people = [actor.user_id, user_id];
+        let key = self.keys.key(message.content.group_id, people).await?;
+        if key.as_ref() != Some(&message.content.kid) {
+            return Err(DomainError::business_rule(
+                "The encryption key of this conversation changed. Open it again and resend.",
+                "MESSAGE_KEY_REPLACED",
+            ));
+        }
         let sent = self
             .community
             .sent_since(actor.user_id, now - 1.minute())
@@ -184,7 +209,12 @@ impl CommunityService {
                 "MESSAGES_TOO_FAST",
             ));
         }
-        self.community.insert_message(&message).await?;
+        if !self.community.insert_message(&message).await? {
+            return Err(DomainError::business_rule(
+                "This message was sent already.",
+                "MESSAGE_SENT",
+            ));
+        }
         Ok(message)
     }
 

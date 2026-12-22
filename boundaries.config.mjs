@@ -6,7 +6,8 @@
 // dependencies; dev-dependencies are only compiled for tests and are not checked).
 
 // Accounts and sign-in come from rsauth, through its `rsauth` facade only. `apps/api` uses it (in
-// `helpers/auth.rs`, which a test there checks) and `packages/database` runs its migrations.
+// `helpers/auth.rs`, which a test there checks), `packages/database` runs its migrations, and
+// `packages/vault` uses its client side.
 const RSAUTH_INNER = [
   "rsauth-axum",
   "rsauth-contracts",
@@ -14,6 +15,7 @@ const RSAUTH_INNER = [
   "rsauth-crypto",
   "rsauth-opaque",
   "rsauth-postgres",
+  "rsauth-vault",
 ];
 const RSAUTH = ["rsauth", ...RSAUTH_INNER];
 
@@ -83,6 +85,25 @@ export default {
         "axum",
         "sqlx",
         ...RSAUTH,
+      ],
+    },
+    {
+      name: "vault-client-only",
+      severity: "error",
+      comment: "packages/vault runs in the browser and shares nothing with the server",
+      from: "neighborhood-vault",
+      to: [
+        "neighborhood-api",
+        "neighborhood-contracts",
+        "neighborhood-core",
+        "neighborhood-database",
+        "neighborhood-logger",
+        "neighborhood-middleware",
+        "neighborhood-push",
+        "axum",
+        "sqlx",
+        "tokio",
+        ...RSAUTH_INNER,
       ],
     },
     {

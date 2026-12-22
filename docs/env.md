@@ -74,6 +74,8 @@ Sign-in is [rsauth](https://github.com/atb00ker/rsauth) with passwords (OPAQUE: 
 | `AUTH_REGISTRATION` | No | `off` | `open` lets people sign up by themselves, `pending` after an administrator approves. Without a household, a new account sees nothing of the community |
 | `AUTH_TRUSTED_PROXIES` | No | none | Addresses of reverse proxies whose `X-Forwarded-For` counts for the limits per address |
 
+`AUTH_VAULT` is always on here, whatever it is set to: messages between neighbors are encrypted with it ([ADR-008](./adr/008-encrypted-messages.md)).
+
 The values in `.env.sample` are public. Never use them outside `local`.
 
 rsauth's roles mean the following here ([ADR-006](./adr/006-roles-and-residency.md)):

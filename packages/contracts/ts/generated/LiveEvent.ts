@@ -5,4 +5,4 @@ import type { VisitorRequestStatus } from "./VisitorRequestStatus";
 /**
  * What `/api/events` streams, one in each event's `data`.
  */
-export type LiveEvent = { "type": "notification", notification: NotificationResponse, } | { "type": "visitor_answer", requestId: string, status: VisitorRequestStatus, };
+export type LiveEvent = { "type": "notification", notification: NotificationResponse, } | { "type": "visitor_answer", requestId: string, status: VisitorRequestStatus, } | { "type": "message", userId: string, };

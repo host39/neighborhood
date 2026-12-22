@@ -408,7 +408,9 @@ export const messageResponseSchema = z.object({
   id: z.uuid(),
   senderId: z.uuid(),
   recipientId: z.uuid(),
-  body: z.string(),
+  groupId: z.uuid(),
+  kid: z.string(),
+  sealed: z.string(),
   createdAt: timestamp,
   readAt: timestamp.nullable(),
 }) satisfies z.ZodType<MessageResponse>;
@@ -445,6 +447,7 @@ export const liveEventSchema = z.discriminatedUnion("type", [
     requestId: z.uuid(),
     status: visitorRequestStatusSchema,
   }),
+  z.object({ type: z.literal("message"), userId: z.uuid() }),
 ]) satisfies z.ZodType<LiveEvent>;
 
 export const pushSettingsResponseSchema = z.object({

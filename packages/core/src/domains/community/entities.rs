@@ -8,7 +8,8 @@ const PHONE_MIN: usize = 5;
 const PHONE_MAX: usize = 24;
 const TITLE_MAX: usize = 120;
 const POST_MAX: usize = 5_000;
-const MESSAGE_MAX: usize = 2_000;
+/// Room for a message of 2,000 characters after encryption, in base64url.
+const SEALED_MAX: usize = 16_384;
 
 /// Who may contact a person and what they are told about. The defaults are those of an account
 /// that never changed anything.
@@ -136,32 +137,40 @@ impl NeighborRecord {
     }
 }
 
+/// A message as its sender's device encrypted it. The server cannot read it.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Message {
+pub struct SealedMessage {
+    /// Made by the device, which seals it into the text. A message that is sent twice is kept once.
     pub id: Uuid,
-    pub sender_id: Uuid,
-    pub recipient_id: Uuid,
-    pub body: String,
-    pub created_at: Timestamp,
-    pub read_at: Option<Timestamp>,
+    /// Who holds the key: a group of the two people ([`KeyGroups`](crate::KeyGroups)).
+    pub group_id: Uuid,
+    /// The id of the key that sealed the text.
+    pub kid: String,
+    /// The encrypted text, base64url.
+    pub sealed: String,
 }
 
-impl Message {
-    pub fn new(
-        sender_id: Uuid,
-        recipient_id: Uuid,
-        body: &str,
-        now: Timestamp,
-    ) -> DomainResult<Self> {
-        Ok(Self {
-            id: Uuid::now_v7(),
-            sender_id,
-            recipient_id,
-            body: text::paragraph("body", body, MESSAGE_MAX)?,
-            created_at: now,
-            read_at: None,
-        })
+impl SealedMessage {
+    pub fn validate(self) -> DomainResult<Self> {
+        let encoded = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+        let problem = if self.sealed.is_empty() || !self.sealed.bytes().all(encoded) {
+            "Must be an encrypted message as base64url."
+        } else if self.sealed.len() > SEALED_MAX {
+            "The message is too long."
+        } else {
+            return Ok(self);
+        };
+        Err(DomainError::validation(problem).with_field("sealed"))
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Message {
+    pub sender_id: Uuid,
+    pub recipient_id: Uuid,
+    pub content: SealedMessage,
+    pub created_at: Timestamp,
+    pub read_at: Option<Timestamp>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -257,6 +266,20 @@ mod tests {
             .shown_as(String::new());
             assert!(!neighbor.accepts_messages);
             assert_eq!(neighbor.phone, None);
+        }
+    }
+
+    #[test]
+    fn takes_only_encrypted_text() {
+        let sealed = |sealed: &str| SealedMessage {
+            id: Uuid::nil(),
+            group_id: Uuid::nil(),
+            kid: "key".to_owned(),
+            sealed: sealed.to_owned(),
+        };
+        assert!(sealed("AbC-_9").validate().is_ok());
+        for refused in ["", "Hello, Ravi", &"A".repeat(SEALED_MAX + 1)] {
+            assert!(sealed(refused).validate().is_err());
         }
     }
 

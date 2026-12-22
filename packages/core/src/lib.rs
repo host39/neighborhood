@@ -22,7 +22,7 @@ pub use crate::domains::billing::{
 };
 pub use crate::domains::community::{
     CommunityRepository, CommunityService, ContactSettings, Conversation, Message, Neighbor,
-    NeighborRecord, Post, PostView, SettingsChange, Tie,
+    NeighborRecord, Post, PostView, SealedMessage, SettingsChange, Tie,
 };
 pub use crate::domains::gate::{
     GateRepository, GateService, GateSettings, ImageKind, NewPass, Pass, PassAssessment,
@@ -46,6 +46,7 @@ pub use crate::domains::ticket::{
 // Ports (interfaces implemented by adapters in other crates)
 pub use crate::ports::accounts::{Account, Accounts};
 pub use crate::ports::clock::Clock;
+pub use crate::ports::keys::KeyGroups;
 pub use crate::ports::logger::LogLevel;
 // The caller, shared errors and types
 pub use crate::shared::actor::{Actor, Role};

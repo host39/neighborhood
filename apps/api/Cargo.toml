@@ -40,6 +40,7 @@ uuid = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 http-body-util = { workspace = true }
+neighborhood-vault = { workspace = true }
 rsauth = { workspace = true, features = ["axum", "password", "postgres", "testing"] }
 sqlx = { workspace = true, features = ["macros", "migrate", "postgres", "runtime-tokio"] }
 tokio = { workspace = true, features = ["test-util"] }

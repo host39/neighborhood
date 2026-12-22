@@ -52,6 +52,8 @@ pub enum LiveEvent {
         request_id: Uuid,
         status: VisitorRequestStatus,
     },
+    /// The caller has a new message with this neighbor, received or sent from another device.
+    Message { user_id: Uuid },
 }
 
 /// Without `ids`, every notification is marked as read.

@@ -7,7 +7,7 @@ use neighborhood_contracts::{
     ListResponse, MessageResponse, NeighborResponse, PostResponse, SendMessageRequest,
     UpdateContactSettingsRequest,
 };
-use neighborhood_core::{SettingsChange, Tie};
+use neighborhood_core::{SealedMessage, SettingsChange, Tie};
 use neighborhood_middleware::{HttpError, JsonBody, PathParams, QueryParams};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -220,7 +220,9 @@ pub async fn messages(
     Ok(page(found, convert::message))
 }
 
-/// Refused when either side blocked the other or turned messages off.
+/// The text is encrypted on the sender's device. Refused when either side blocked the other or
+/// turned messages off, and with `MESSAGE_KEY_REPLACED` when the key is not the current one of a
+/// group that both are in.
 #[utoipa::path(
     post,
     path = "/conversations/{user_id}",
@@ -237,7 +239,13 @@ pub async fn send(
     PathParams(user_id): PathParams<Uuid>,
     JsonBody(body): JsonBody<SendMessageRequest>,
 ) -> Result<(StatusCode, Details<MessageResponse>), HttpError> {
-    let message = state.community.send(&caller, user_id, &body.body).await?;
+    let content = SealedMessage {
+        id: body.id,
+        group_id: body.group_id,
+        kid: body.kid,
+        sealed: body.sealed,
+    };
+    let message = state.community.send(&caller, user_id, content).await?;
     Ok((StatusCode::CREATED, details(convert::message(message))))
 }
 
@@ -324,8 +332,9 @@ mod tests {
     use axum::http::StatusCode;
     use neighborhood_database::DbPool;
     use serde_json::{Value, json};
+    use uuid::Uuid;
 
-    use crate::helpers::testing::{Community, Person, id, text};
+    use crate::helpers::testing::{Community, Device, Person, id, text};
 
     /// The one neighbor `viewer` finds for this search.
     async fn neighbor(c: &Community, viewer: &Person, search: &str) -> Option<Value> {
@@ -367,29 +376,148 @@ mod tests {
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn messages_reach_only_their_two_people(db: DbPool) {
-        let c = Community::new(db).await;
-        let uri = format!("/api/conversations/{}", c.ravi.id);
-        c.post(&c.asha, &uri, json!({ "body": "Hello" }))
+        let c = Community::new(db.clone()).await;
+        let to_ravi = format!("/api/conversations/{}", c.ravi.id);
+        let to_asha = format!("/api/conversations/{}", c.asha.id);
+        let mut asha = Device::first(&c, &c.asha).await;
+        let mut ravi = Device::first(&c, &c.ravi).await;
+        let group = asha.talk_to(&c, &c.asha, &c.ravi).await;
+        let hello = asha.seal(&group, &c.ravi, "The spare key is under the mat");
+        c.post(&c.asha, &to_ravi, hello.clone())
             .await
             .data(StatusCode::CREATED);
-        let back = format!("/api/conversations/{}", c.asha.id);
+        c.post(&c.asha, &to_ravi, hello)
+            .await
+            .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGE_SENT");
+
         let talks = c.get(&c.ravi, "/api/conversations").await.items();
         assert_eq!(talks.len(), 1);
         assert_eq!(talks[0]["name"], "asha");
         assert_eq!(talks[0]["unread"], 1);
-        let read = c.post(&c.ravi, &format!("{back}/read"), json!({})).await;
+        let unknown = ravi.open(&c, &c.ravi, &group).await.expect_err("unknown");
+        assert_eq!(unknown.code(), "KEY_UNKNOWN");
+        let key = Device::key(&c, &c.ravi, &c.asha).await;
+        let asha_id = c.asha.id.to_string();
+        assert_eq!(
+            ravi.people.code(&asha_id, &key).expect("a code"),
+            asha.people.own_code().expect("a code"),
+        );
+        ravi.people.accept(&asha_id, &key, true).expect("accepted");
+        ravi.open(&c, &c.ravi, &group).await.expect("opened");
+        ravi.save(&c, &c.ravi).await;
+        let text = ravi.unseal(&talks[0]["last"]).expect("readable");
+        assert_eq!(text, "The spare key is under the mat");
+        assert!(ravi.people.fits(&group, &asha_id, &key).expect("a key"));
+        c.post(&c.ravi, &to_asha, ravi.seal(&group, &c.asha, "Thank you"))
+            .await
+            .data(StatusCode::CREATED);
+
+        let read = c.post(&c.ravi, &format!("{to_asha}/read"), json!({})).await;
         assert_eq!(read.status, StatusCode::NO_CONTENT);
-        let seen = c.get(&c.asha, &uri).await.items();
-        assert_eq!(seen[0]["body"], "Hello");
-        assert!(seen[0]["readAt"].is_string());
+        // A device that only knows the recovery key reads both sides.
+        for (first, person, uri) in [(&asha, &c.asha, &to_ravi), (&ravi, &c.ravi, &to_asha)] {
+            let mut second = first.second(&c, person).await;
+            second.open(&c, person, &group).await.expect("opened");
+            let messages = c.get(person, uri).await.items();
+            let texts: Vec<_> = messages
+                .iter()
+                .map(|message| second.unseal(message).expect("readable"))
+                .collect();
+            assert_eq!(texts, ["Thank you", "The spare key is under the mat"]);
+            assert!(messages[1]["readAt"].is_string());
+            // The server cannot say that somebody else wrote it.
+            let mut turned = messages[0].clone();
+            turned["senderId"] = messages[0]["recipientId"].clone();
+            turned["recipientId"] = messages[0]["senderId"].clone();
+            assert!(second.unseal(&turned).is_err());
+        }
         for other in [&c.ravi, &c.asha] {
             let uri = format!("/api/conversations/{}", other.id);
             assert!(c.get(&c.arun, &uri).await.items().is_empty());
         }
+        let rows: Vec<String> = sqlx::query_scalar("SELECT messages::text FROM messages")
+            .fetch_all(&db)
+            .await
+            .expect("the messages");
+        assert_eq!(rows.len(), 2);
+        assert!(!rows.iter().any(|row| row.contains("key is under")));
+
         let nobody = format!("/api/conversations/{}", c.newcomer.id);
-        c.post(&c.asha, &nobody, json!({ "body": "Hello" }))
+        let lost = asha.seal(&group, &c.newcomer, "Hello");
+        c.post(&c.asha, &nobody, lost)
             .await
             .refused(StatusCode::NOT_FOUND, "ENTITY_NOT_FOUND");
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn only_the_key_of_both_people_seals_a_message(db: DbPool) {
+        let c = Community::new(db).await;
+        let to_ravi = format!("/api/conversations/{}", c.ravi.id);
+        let mut asha = Device::first(&c, &c.asha).await;
+        Device::first(&c, &c.ravi).await;
+        Device::first(&c, &c.arun).await;
+        let with_arun = asha.talk_to(&c, &c.asha, &c.arun).await;
+        let with_ravi = asha.talk_to(&c, &c.asha, &c.ravi).await;
+
+        let foreign = asha.seal(&with_arun, &c.ravi, "Hello");
+        let mut other_key = asha.seal(&with_ravi, &c.ravi, "Hello");
+        other_key["kid"] = foreign["kid"].clone();
+        let mut no_group = other_key.clone();
+        no_group["groupId"] = json!(c.a101);
+        for refused in [foreign, other_key, no_group] {
+            c.post(&c.asha, &to_ravi, refused)
+                .await
+                .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGE_KEY_REPLACED");
+        }
+        let mut plain = asha.seal(&with_ravi, &c.ravi, "Hello");
+        plain["sealed"] = json!("Hello, Ravi");
+        c.post(&c.asha, &to_ravi, plain)
+            .await
+            .refused(StatusCode::BAD_REQUEST, "VALIDATION_ERROR");
+
+        // Ravi leaves the group, as turning encryption off does.
+        let leave = format!("/api/auth/sharing/groups/{with_ravi}/leave");
+        let left = c.post(&c.ravi, &leave, json!({})).await;
+        assert_eq!(left.status, StatusCode::NO_CONTENT, "{}", left.body);
+        c.post(&c.asha, &to_ravi, asha.seal(&with_ravi, &c.ravi, "Hello"))
+            .await
+            .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGE_KEY_REPLACED");
+        let key = Device::key(&c, &c.asha, &c.ravi).await;
+        asha.open(&c, &c.asha, &with_ravi).await.expect("opened");
+        let fits = asha.people.fits(&with_ravi, &c.ravi.id.to_string(), &key);
+        assert!(!fits.expect("a key"));
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn a_changed_key_is_never_accepted_silently(db: DbPool) {
+        let c = Community::new(db).await;
+        let to_asha = format!("/api/conversations/{}", c.asha.id);
+        let mut asha = Device::first(&c, &c.asha).await;
+        let mut ravi = Device::first(&c, &c.ravi).await;
+        let before = asha.talk_to(&c, &c.asha, &c.ravi).await;
+        ravi.replace_key(&c, &c.ravi).await;
+
+        let ravi_id = c.ravi.id.to_string();
+        let key = Device::key(&c, &c.asha, &c.ravi).await;
+        let known = asha.people.familiarity(&ravi_id, &key).expect("a key");
+        assert_eq!(format!("{known:?}"), "Changed");
+        assert!(!asha.people.fits(&before, &ravi_id, &key).expect("a key"));
+        let refused = asha.people.create_group(&ravi_id, &key);
+        assert_eq!(refused.expect_err("changed").code(), "KEY_CHANGED");
+
+        let after = ravi.talk_to(&c, &c.ravi, &c.asha).await;
+        c.post(&c.ravi, &to_asha, ravi.seal(&after, &c.asha, "New phone"))
+            .await
+            .data(StatusCode::CREATED);
+        let refused = asha.open(&c, &c.asha, &after).await;
+        assert_eq!(refused.expect_err("changed").code(), "KEY_CHANGED");
+        asha.people.accept(&ravi_id, &key, true).expect("accepted");
+        asha.open(&c, &c.asha, &after).await.expect("opened");
+        assert!(asha.people.fits(&after, &ravi_id, &key).expect("a key"));
+        // What they wrote before stays readable.
+        asha.open(&c, &c.asha, &before).await.expect("opened");
     }
 
     #[sqlx::test(migrations = false)]
@@ -398,7 +526,14 @@ mod tests {
         let c = Community::new(db).await;
         let to_ravi = format!("/api/conversations/{}", c.ravi.id);
         let to_asha = format!("/api/conversations/{}", c.asha.id);
-        let hello = json!({ "body": "Hello" });
+        let hello = || {
+            json!({
+                "id": Uuid::now_v7(),
+                "groupId": Uuid::now_v7(),
+                "kid": "key",
+                "sealed": "AAAA",
+            })
+        };
         let follow = format!("/api/directory/{}/follow", c.asha.id);
         c.put(&c.ravi, &follow, None).await;
         let block = format!("/api/directory/{}/block", c.ravi.id);
@@ -406,10 +541,10 @@ mod tests {
             c.put(&c.asha, &block, None).await.status,
             StatusCode::NO_CONTENT
         );
-        c.post(&c.ravi, &to_asha, hello.clone())
+        c.post(&c.ravi, &to_asha, hello())
             .await
             .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGES_REFUSED");
-        c.post(&c.asha, &to_ravi, hello.clone())
+        c.post(&c.asha, &to_ravi, hello())
             .await
             .refused(StatusCode::UNPROCESSABLE_ENTITY, "NEIGHBOR_BLOCKED");
         c.put(&c.ravi, &follow, None)
@@ -424,10 +559,10 @@ mod tests {
         c.patch(&c.ravi, "/api/settings", json!({ "messages": false }))
             .await
             .data(StatusCode::OK);
-        c.post(&c.asha, &to_ravi, hello.clone())
+        c.post(&c.asha, &to_ravi, hello())
             .await
             .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGES_REFUSED");
-        c.post(&c.ravi, &to_asha, hello)
+        c.post(&c.ravi, &to_asha, hello())
             .await
             .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGES_OFF");
     }
@@ -437,16 +572,20 @@ mod tests {
     async fn nobody_floods_a_neighbor(db: DbPool) {
         let c = Community::new(db).await;
         let uri = format!("/api/conversations/{}", c.ravi.id);
+        let mut asha = Device::first(&c, &c.asha).await;
+        Device::first(&c, &c.ravi).await;
+        let group = asha.talk_to(&c, &c.asha, &c.ravi).await;
+        let hello = || asha.seal(&group, &c.ravi, "Hello");
         for _ in 0..20 {
-            c.post(&c.asha, &uri, json!({ "body": "Hello" }))
+            c.post(&c.asha, &uri, hello())
                 .await
                 .data(StatusCode::CREATED);
         }
-        c.post(&c.asha, &uri, json!({ "body": "Hello" }))
+        c.post(&c.asha, &uri, hello())
             .await
             .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGES_TOO_FAST");
         c.clock.advance(1);
-        c.post(&c.asha, &uri, json!({ "body": "Hello" }))
+        c.post(&c.asha, &uri, hello())
             .await
             .data(StatusCode::CREATED);
     }
@@ -507,7 +646,10 @@ mod tests {
     async fn a_deleted_account_takes_its_words_along(db: DbPool) {
         let c = Community::new(db).await;
         let to_asha = format!("/api/conversations/{}", c.asha.id);
-        c.post(&c.ravi, &to_asha, json!({ "body": "Hello" }))
+        let mut ravi = Device::first(&c, &c.ravi).await;
+        Device::first(&c, &c.asha).await;
+        let group = ravi.talk_to(&c, &c.ravi, &c.asha).await;
+        c.post(&c.ravi, &to_asha, ravi.seal(&group, &c.asha, "Hello"))
             .await
             .data(StatusCode::CREATED);
         let body = json!({ "title": "Sofa", "body": "Free." });
