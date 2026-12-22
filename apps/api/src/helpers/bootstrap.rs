@@ -1,33 +1,37 @@
-//! The composition root: prepares the schema, starts rsauth, and wires every service.
+//! The composition root: prepares the schema, starts rsauth and the background work, and wires
+//! every service.
 
 use std::sync::Arc;
 
 use axum::Router;
 use neighborhood_core::{
     AmenityService, BillingService, BoxError, Clock, CommunityService, GateService, GateSettings,
-    HouseholdRepository, HouseholdService, NotificationService, Residency, SystemClock,
-    TicketService,
+    HouseholdRepository, HouseholdService, NotificationService, PushSender, PushService, Residency,
+    SystemClock, TicketService,
 };
 use neighborhood_database::operations::migrate;
 use neighborhood_database::repositories::{
     SqlxAmenityRepository, SqlxBillingRepository, SqlxCommunityRepository, SqlxGateRepository,
-    SqlxHouseholdRepository, SqlxNotificationRepository, SqlxTicketRepository,
+    SqlxHouseholdRepository, SqlxNotificationRepository, SqlxPushRepository, SqlxTicketRepository,
 };
-use neighborhood_database::{DbPool, Env};
+use neighborhood_database::{DbPool, Env, NewsFeed};
 use neighborhood_logger::LoggerOptions;
-use tokio::task::JoinHandle;
+use neighborhood_push::WebPush;
+use tokio::task::JoinSet;
 
 use crate::config::{AppConfig, AppState};
-use crate::helpers::auth::{Directory, Identity};
-use crate::helpers::purge;
+use crate::helpers::auth::Identity;
+use crate::helpers::news::{self, Newsroom};
+use crate::helpers::{purge, push};
 use crate::{AppDependencies, create_app};
 
 pub struct ApiContext {
     pub config: AppConfig,
     pub app: Router,
     pub db: DbPool,
-    /// The hourly cleanup. Abort it before closing the pool.
-    pub purge: JoinHandle<()>,
+    /// The hourly cleanup, the news and the push alerts. Stop them before closing the pool.
+    pub background: JoinSet<()>,
+    pub newsroom: Newsroom,
 }
 
 impl ApiContext {
@@ -42,13 +46,25 @@ impl ApiContext {
         let db = neighborhood_database::create_pool(&config.db);
         migrate::prepare(&db, config.auto_migrate).await?;
         let identity = Identity::start(db.clone(), &config.identity).await?;
+        let sender = match config.push.clone() {
+            Some(config) => Some(Arc::new(WebPush::new(config)?) as Arc<dyn PushSender>),
+            None => None,
+        };
         let state = wire(
             db.clone(),
-            identity.directory(),
+            &identity,
             Arc::new(SystemClock),
             config.gate.clone(),
+            sender,
         );
-        let purge = purge::start(state.clone(), identity.clone());
+        let newsroom = state.newsroom.clone();
+        let mut background = JoinSet::new();
+        background.spawn(purge::run(state.clone(), identity.clone()));
+        let feed = NewsFeed::start(&db).await?;
+        background.spawn(news::run(db.clone(), feed, newsroom.clone()));
+        if state.push.public_key().is_some() {
+            background.spawn(push::run(Arc::clone(&state.push), newsroom.clone()));
+        }
         let app = create_app(AppDependencies {
             config: config.clone(),
             state,
@@ -59,19 +75,21 @@ impl ApiContext {
             config,
             app,
             db,
-            purge,
+            background,
+            newsroom,
         })
     }
 }
 
-/// Builds every service on its repository.
+/// Builds every service on its repository. Without a `sender`, push is off.
 pub fn wire(
     db: DbPool,
-    accounts: Directory,
+    identity: &Identity,
     clock: Arc<dyn Clock>,
     gate: GateSettings,
+    sender: Option<Arc<dyn PushSender>>,
 ) -> AppState {
-    let accounts = Arc::new(accounts);
+    let accounts = Arc::new(identity.directory());
     let households: Arc<dyn HouseholdRepository> =
         Arc::new(SqlxHouseholdRepository::new(db.clone()));
     let residency = Residency::new(Arc::clone(&households));
@@ -94,6 +112,7 @@ pub fn wire(
         tickets: Arc::new(TicketService::new(
             Arc::new(SqlxTicketRepository::new(db.clone())),
             residency.clone(),
+            accounts.clone(),
             Arc::clone(&clock),
         )),
         gate: Arc::new(GateService::new(
@@ -106,13 +125,21 @@ pub fn wire(
         community: Arc::new(CommunityService::new(
             Arc::new(SqlxCommunityRepository::new(db.clone())),
             residency,
-            accounts,
+            accounts.clone(),
             Arc::clone(&clock),
         )),
         notifications: Arc::new(NotificationService::new(
             Arc::new(SqlxNotificationRepository::new(db.clone())),
-            clock,
+            Arc::clone(&clock),
         )),
+        push: Arc::new(PushService::new(
+            Arc::new(SqlxPushRepository::new(db.clone())),
+            accounts,
+            clock,
+            sender,
+        )),
+        sessions: identity.sessions(),
+        newsroom: Newsroom::default(),
         db,
     }
 }

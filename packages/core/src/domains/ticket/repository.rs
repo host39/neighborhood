@@ -20,7 +20,11 @@ pub trait TicketRepository: Send + Sync {
     /// Oldest first.
     async fn updates(&self, ticket_id: Uuid) -> DomainResult<Vec<TicketUpdate>>;
 
-    async fn insert(&self, ticket: &Ticket) -> DomainResult<()>;
+    /// Accounts that did not turn off news about tickets, whatever their role.
+    async fn watchers(&self) -> DomainResult<Vec<Uuid>>;
+
+    /// Saves the ticket and the notifications.
+    async fn insert(&self, ticket: &Ticket, notifications: &[Notification]) -> DomainResult<()>;
 
     /// Saves the update, moves the ticket and saves the notifications. `false`, and nothing
     /// saved, when the ticket is no longer `expected`.

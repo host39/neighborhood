@@ -12,7 +12,8 @@ pub enum NotificationKind {
     Post,
     /// Somebody waits at the gate.
     VisitorRequest,
-    /// An administrator answered or moved a ticket.
+    /// An administrator answered or moved the person's ticket, or, for an administrator, a
+    /// resident opened one or opened it again.
     Ticket,
     /// A maintenance bill was issued.
     Bill,

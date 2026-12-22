@@ -32,6 +32,7 @@ export default {
         "neighborhood-database",
         "neighborhood-logger",
         "neighborhood-middleware",
+        "neighborhood-push",
         "axum",
         "hyper",
         "sqlx",
@@ -69,6 +70,20 @@ export default {
       comment: "packages/logger must not depend on packages/database",
       from: "neighborhood-logger",
       to: ["neighborhood-database", "sqlx", ...RSAUTH],
+    },
+    {
+      name: "push-no-database",
+      severity: "error",
+      comment: "packages/push sends messages; what to send and to whom is core's",
+      from: "neighborhood-push",
+      to: [
+        "neighborhood-api",
+        "neighborhood-contracts",
+        "neighborhood-database",
+        "axum",
+        "sqlx",
+        ...RSAUTH,
+      ],
     },
     {
       name: "contracts-no-infrastructure",

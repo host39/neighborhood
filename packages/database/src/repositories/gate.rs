@@ -11,6 +11,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::news::CHANNEL;
 use crate::repositories::shared::{
     Columns, count, insert_notifications, internal, unreadable, window,
 };
@@ -385,13 +386,17 @@ impl GateRepository for SqlxGateRepository {
         now: Timestamp,
     ) -> DomainResult<bool> {
         let decided = sqlx::query(
-            "UPDATE visitor_requests SET approved = $2, decided_by = $3, decided_at = $4 \
-             WHERE id = $1 AND approved IS NULL",
+            "WITH decided AS ( \
+               UPDATE visitor_requests SET approved = $2, decided_by = $3, decided_at = $4 \
+               WHERE id = $1 AND approved IS NULL RETURNING id, approved \
+             ) SELECT pg_notify($5, json_build_object('type', 'visitor_answer', \
+               'request_id', id, 'approved', approved)::text) FROM decided",
         )
         .bind(id)
         .bind(approved)
         .bind(user_id)
         .bind(now.to_sqlx())
+        .bind(CHANNEL)
         .execute(&self.pool)
         .await
         .map_err(internal("database.gate.decide.failed"))?;

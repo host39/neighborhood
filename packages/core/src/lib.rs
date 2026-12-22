@@ -34,7 +34,10 @@ pub use crate::domains::household::{
     Member, Residency,
 };
 pub use crate::domains::notification::{
-    Notification, NotificationKind, NotificationRepository, NotificationService, notify,
+    News, Notification, NotificationKind, NotificationRepository, NotificationService, notify,
+};
+pub use crate::domains::push::{
+    Delivery, PushAlert, PushRepository, PushSender, PushService, PushSubscription,
 };
 pub use crate::domains::ticket::{
     Ticket, TicketDetails, TicketFilter, TicketRepository, TicketService, TicketStatus,

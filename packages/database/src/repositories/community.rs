@@ -17,7 +17,8 @@ use crate::types::DbPool;
 /// Residents with what `$1` and they chose about each other. `$2` narrows it to one of them.
 const NEIGHBORS: &str = "SELECT residents.user_id, residents.labels, \
        coalesce(messages, true) AS messages, coalesce(calls, false) AS calls, \
-       coalesce(announcements, true) AS announcements, phone, \
+       coalesce(announcements, true) AS announcements, coalesce(tickets, true) AS tickets, \
+       phone, \
        EXISTS (SELECT FROM neighbor_ties WHERE neighbor_ties.user_id = $1 \
          AND other_id = residents.user_id AND kind = 'block') AS blocked, \
        EXISTS (SELECT FROM neighbor_ties WHERE neighbor_ties.user_id = residents.user_id \
@@ -53,6 +54,7 @@ fn settings(row: &PgRow) -> sqlx::Result<ContactSettings> {
         messages: row.try_get("messages")?,
         calls: row.try_get("calls")?,
         announcements: row.try_get("announcements")?,
+        tickets: row.try_get("tickets")?,
         phone: row.try_get("phone")?,
     })
 }
@@ -116,20 +118,22 @@ impl CommunityRepository for SqlxCommunityRepository {
     ) -> DomainResult<ContactSettings> {
         sqlx::query(
             "INSERT INTO contact_settings AS current \
-             (user_id, messages, calls, announcements, phone) \
+             (user_id, messages, calls, announcements, tickets, phone) \
              VALUES ($1, coalesce($2, true), coalesce($3, false), coalesce($4, true), \
-               nullif($5, '')) \
+               coalesce($5, true), nullif($6, '')) \
              ON CONFLICT (user_id) DO UPDATE SET \
                messages = coalesce($2, current.messages), \
                calls = coalesce($3, current.calls), \
                announcements = coalesce($4, current.announcements), \
-               phone = nullif(coalesce($5, current.phone), '') \
+               tickets = coalesce($5, current.tickets), \
+               phone = nullif(coalesce($6, current.phone), '') \
              RETURNING *",
         )
         .bind(user_id)
         .bind(change.messages)
         .bind(change.calls)
         .bind(change.announcements)
+        .bind(change.tickets)
         .bind(&change.phone)
         .try_map(|row| settings(&row))
         .fetch_one(&self.pool)

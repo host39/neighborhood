@@ -4,6 +4,7 @@ use jiff::tz::TimeZone;
 use neighborhood_core::{Environment, GateSettings, LogLevel};
 use neighborhood_database::{DbConfig, Env, EnvError, EnvParser};
 use neighborhood_middleware::origin;
+use neighborhood_push::{Contact, PushConfig, VapidKey};
 
 use crate::helpers::auth::IdentityConfig;
 
@@ -18,6 +19,8 @@ pub struct AppConfig {
     pub cors_allowed_origins: Vec<String>,
     pub db: DbConfig,
     pub gate: GateSettings,
+    /// `None` leaves push off.
+    pub push: Option<PushConfig>,
     pub identity: IdentityConfig,
 }
 
@@ -59,6 +62,7 @@ impl AppConfig {
         if retention_days == 0 {
             parser.reject("VISITOR_RETENTION_DAYS");
         }
+        let push = push(&mut parser);
         let identity = IdentityConfig::parse(env);
         for field in identity.as_ref().err().into_iter().flatten() {
             parser.reject(field);
@@ -81,9 +85,36 @@ impl AppConfig {
                 zone: zone.map_err(|_| invalid(vec!["COMMUNITY_TIME_ZONE"]))?,
                 retention_days,
             },
+            push,
             identity: identity.map_err(invalid)?,
         })
     }
+}
+
+/// Push needs both a key and a contact. Without either, it is off.
+fn push(parser: &mut EnvParser) -> Option<PushConfig> {
+    let key = parser.optional("PUSH_KEY");
+    let contact = parser.optional("PUSH_CONTACT");
+    let private_hosts = parser
+        .optional("PUSH_PRIVATE_HOSTS")
+        .map(|value| comma_list(&value.to_lowercase()))
+        .unwrap_or_default();
+    if key.is_none() && contact.is_none() {
+        return None;
+    }
+    let key = key.and_then(|key| VapidKey::parse(&key));
+    if key.is_none() {
+        parser.reject("PUSH_KEY");
+    }
+    let contact = contact.and_then(|contact| Contact::parse(&contact));
+    if contact.is_none() {
+        parser.reject("PUSH_CONTACT");
+    }
+    Some(PushConfig {
+        key: key?,
+        contact: contact?,
+        private_hosts,
+    })
 }
 
 fn comma_list(value: &str) -> Vec<String> {
@@ -175,6 +206,28 @@ mod tests {
             error.fields,
             vec!["COMMUNITY_TIME_ZONE", "VISITOR_RETENTION_DAYS"]
         );
+    }
+
+    #[test]
+    fn push_needs_a_key_and_a_contact() {
+        let key = VapidKey::generate().expect("a key");
+        let parse = |extra: &[(&str, &str)]| {
+            AppConfig::parse(&env(&[&[("ENVIRONMENT", "local")], extra].concat()))
+        };
+        assert!(parse(&[]).expect("valid").push.is_none());
+        let push = parse(&[
+            ("PUSH_KEY", &key),
+            ("PUSH_CONTACT", "mailto:admin@example.com"),
+            ("PUSH_PRIVATE_HOSTS", "Push.lan, 10.0.0.5"),
+        ]);
+        let push = push.expect("valid").push.expect("on");
+        assert_eq!(push.private_hosts, ["push.lan", "10.0.0.5"]);
+        for (extra, field) in [
+            (("PUSH_KEY", key.as_str()), "PUSH_CONTACT"),
+            (("PUSH_CONTACT", "mailto:admin@example.com"), "PUSH_KEY"),
+        ] {
+            assert_eq!(parse(&[extra]).expect_err("incomplete").fields, [field]);
+        }
     }
 
     #[test]

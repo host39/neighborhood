@@ -5,12 +5,14 @@
 //! - [`Identity`] starts rsauth on the database, mounts its routes, and puts its guard in front
 //!   of the application's `/api` routes.
 //! - [`Caller`] turns the signed-in account into core's [`Actor`].
+//! - [`Session`] lets a stream ask again who the caller is, long after the guard ran.
 //! - [`Directory`] is core's `Accounts` port, through rsauth's service and never its tables.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use axum::extract::FromRequestParts;
+use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::routing::Router;
 use neighborhood_core::{Account, Accounts, Actor, BoxError, DomainError, DomainResult, Role};
@@ -19,6 +21,8 @@ use neighborhood_middleware::{HttpError, method_not_allowed};
 use rsauth::{AuthConfig, AuthService, AuthUser, RsAuth};
 use utoipa_axum::router::OpenApiRouter;
 use uuid::Uuid;
+
+use crate::config::AppState;
 
 const ENCRYPTION_KEY: &str = "AUTH_ENCRYPTION_KEY";
 
@@ -80,6 +84,11 @@ impl Identity {
         Directory(Arc::clone(self.0.service()))
     }
 
+    /// What [`Session`] checks its token with.
+    pub fn sessions(&self) -> Sessions {
+        Sessions(Arc::clone(self.0.service()))
+    }
+
     /// Deletes expired sessions and old sign-in failure records.
     pub async fn purge(&self) -> DomainResult<u64> {
         self.0
@@ -106,6 +115,49 @@ impl<S: Send + Sync> FromRequestParts<S> for Caller {
             user_id: user.user_id.as_uuid(),
             role: role(user.role),
         }))
+    }
+}
+
+#[derive(Clone)]
+pub struct Sessions(Arc<AuthService>);
+
+/// The session a request came with, for an answer that outlives the guard's check.
+pub struct Session {
+    sessions: Sessions,
+    token: String,
+}
+
+impl Session {
+    /// The caller as they are now, `None` once the session or the account has ended.
+    pub async fn caller(&self) -> Option<Actor> {
+        let verified = self.sessions.0.verify(&self.token).await;
+        if let Err(error) = &verified {
+            tracing::debug!(error = %error, "api.auth.session.ended");
+        }
+        verified.ok().map(|principal| Actor {
+            user_id: principal.user_id.as_uuid(),
+            role: role(principal.role),
+        })
+    }
+}
+
+impl FromRequestParts<AppState> for Session {
+    type Rejection = HttpError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let token = parts
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(rsauth::bearer)
+            .ok_or_else(|| DomainError::internal("api.auth.guard.missing", "no guard ran"))?;
+        Ok(Self {
+            sessions: state.sessions.clone(),
+            token: token.to_owned(),
+        })
     }
 }
 

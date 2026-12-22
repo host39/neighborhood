@@ -1,4 +1,5 @@
-//! HTTP server, and one-shot commands that apply migrations or make a new `AUTH_OPAQUE_SETUP`.
+//! HTTP server, and one-shot commands that apply migrations or make a new `AUTH_OPAQUE_SETUP`
+//! or `PUSH_KEY`.
 
 use std::process::ExitCode;
 
@@ -7,6 +8,7 @@ use neighborhood_api::helpers::bootstrap::ApiContext;
 use neighborhood_api::helpers::serve::{Limits, serve as serve_app};
 use neighborhood_core::BoxError;
 use neighborhood_database::operations::migrate;
+use neighborhood_push::VapidKey;
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -22,7 +24,15 @@ async fn main() -> Result<ExitCode, BoxError> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        _ => Err("usage: server [migrate | opaque-setup]".into()),
+        (Some(command), None) if command == "push-key" => {
+            let key = VapidKey::generate().map_err(|_| "no random numbers")?;
+            #[expect(clippy::print_stdout, reason = "the output of the command")]
+            {
+                println!("{key}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        _ => Err("usage: server [migrate | opaque-setup | push-key]".into()),
     }
 }
 
@@ -55,7 +65,8 @@ async fn serve(context: ApiContext) -> Result<(), BoxError> {
         config,
         app,
         db,
-        purge,
+        mut background,
+        newsroom,
     } = context;
     let listener = TcpListener::bind((config.host.as_str(), config.port)).await?;
     tracing::info!(
@@ -65,9 +76,14 @@ async fn serve(context: ApiContext) -> Result<(), BoxError> {
         "api.server.listening"
     );
 
-    serve_app(listener, app, Limits::default(), shutdown()).await?;
+    // Streams end first, or they would hold up the shutdown until its limit.
+    let stop = async {
+        shutdown().await;
+        newsroom.interrupt();
+    };
+    serve_app(listener, app, Limits::default(), stop).await?;
 
-    purge.abort();
+    background.shutdown().await;
     db.close().await;
     tracing::info!("api.server.stopped");
     Ok(())

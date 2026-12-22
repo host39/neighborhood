@@ -192,4 +192,63 @@ mod tests {
         }
         assert!(c.told(&c.asha).await.is_empty());
     }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn administrators_hear_of_new_and_reopened_tickets(db: DbPool) {
+        let c = Community::new(db).await;
+        let open = async || {
+            let body = json!({ "householdId": c.a101, "title": "Lift", "body": "It is stuck." });
+            let ticket = c.post(&c.asha, "/api/tickets", body).await;
+            id(&ticket.data(StatusCode::CREATED))
+        };
+        let ticket = open().await;
+        let told = c.get(&c.admin, "/api/notifications").await.items();
+        assert_eq!(told[0]["kind"], "ticket");
+        assert_eq!(told[0]["subjectId"], ticket.to_string());
+
+        let updates = format!("/api/tickets/{ticket}/updates");
+        for (update, count) in [
+            (json!({ "body": "Any news?" }), 1),
+            (json!({ "status": "closed" }), 1),
+            (json!({ "status": "open" }), 2),
+        ] {
+            c.post(&c.asha, &updates, update)
+                .await
+                .data(StatusCode::CREATED);
+            assert_eq!(c.told(&c.admin).await.len(), count);
+        }
+        for person in [&c.asha, &c.arun, &c.ravi, &c.gate, &c.newcomer] {
+            assert!(c.told(person).await.is_empty());
+        }
+
+        let settings = c.patch(&c.admin, "/api/settings", json!({ "tickets": false }));
+        assert_eq!(settings.await.data(StatusCode::OK)["tickets"], false);
+        open().await;
+        assert_eq!(c.told(&c.admin).await.len(), 2);
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn an_administrators_own_ticket_is_no_news_to_them(db: DbPool) {
+        let c = Community::new(db).await;
+        let member = format!("/api/households/{}/members/{}", c.a101, c.admin.id);
+        c.put(&c.admin, &member, None).await;
+        let account = format!("/api/admin/users/{}", c.gate.id);
+        c.patch(&c.admin, &account, json!({ "role": "administrator" }))
+            .await
+            .data(StatusCode::OK);
+        let body = json!({ "householdId": c.a101, "title": "Lift", "body": "It is stuck." });
+        c.post(&c.admin, "/api/tickets", body)
+            .await
+            .data(StatusCode::CREATED);
+        assert!(c.told(&c.admin).await.is_empty());
+        let colleague = neighborhood_core::Actor {
+            user_id: c.gate.id,
+            role: neighborhood_core::Role::Administrator,
+        };
+        let page = neighborhood_core::PaginationOptions::new(None, None).expect("a page");
+        let told = c.state.notifications.list(&colleague, true, page).await;
+        assert_eq!(told.expect("listed").total, 1);
+    }
 }

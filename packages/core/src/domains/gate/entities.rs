@@ -8,7 +8,7 @@ use crate::shared::text;
 const NAME_MAX: usize = 80;
 const NOTE_MAX: usize = 500;
 /// How long a request waits for an answer.
-const ANSWER_MINUTES: i64 = 15;
+pub(crate) const ANSWER_MINUTES: i64 = 15;
 /// How long an approval lets the visitor in.
 const ADMIT_MINUTES: i64 = 60;
 const PHOTO_MAX: usize = 2 * 1024 * 1024;

@@ -15,6 +15,8 @@ pub struct ContactSettingsResponse {
     pub calls: bool,
     /// The caller is told about announcements.
     pub announcements: bool,
+    /// The caller is told about new and reopened tickets. Only matters for administrators.
+    pub tickets: bool,
     pub phone: Option<String>,
 }
 
@@ -26,6 +28,7 @@ pub struct UpdateContactSettingsRequest {
     pub messages: Option<bool>,
     pub calls: Option<bool>,
     pub announcements: Option<bool>,
+    pub tickets: Option<bool>,
     pub phone: Option<String>,
 }
 

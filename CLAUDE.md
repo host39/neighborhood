@@ -12,6 +12,7 @@ Start with the [DotMCP development working agreement](https://github.com/atb00ke
 | Domain features | [Add a domain](.claude/skills/add-domain/SKILL.md) in `packages/core`, implement ports in `packages/database` and wire services in `apps/api` |
 | HTTP and shared types | [API response patterns](.claude/skills/api-response-patterns/SKILL.md), [contract generation](docs/adr/004-contracts-and-type-sharing.md) and [Bruno tests](.claude/skills/bruno-tests/SKILL.md) |
 | Authentication | [RSAuth integration](.claude/rules/rsauth.md) in `apps/api/src/helpers/auth.rs`, and [roles and residency](docs/adr/006-roles-and-residency.md) |
+| Live updates and push | [ADR-007](docs/adr/007-live-news-and-push.md): `packages/database/src/news.rs`, `apps/api/src/helpers/{news,push}.rs` and `packages/push` |
 | Product | [Requirements](docs/product/requirements.md) and [what covers each](docs/product/coverage.md) |
 | Database and runtime | [SQLx migrations](.claude/rules/migrations.md), [container deployment](docs/deployment-container.md) and [environment variables](docs/env.md) |
 | Logs and errors | [Structured logging](.claude/rules/structured-logging.md) and [error messages](.claude/skills/dotted-error-messages/SKILL.md) |
@@ -44,6 +45,7 @@ After a Biome upgrade, run `pnpm biome migrate --write` if fields are deprecated
 - Decisions that race (the last place of a slot, a single pass, an answer to a visitor, a month's bills) are settled in one SQL statement or behind a row lock, and each has a test with concurrent requests.
 - Money is a whole number of minor units with its currency. A bill keeps the area and the rate it was made from.
 - Notifications are saved in the transaction of what they announce. A neighbor's post tells only those who follow them.
+- What a client may hear at once goes through `News`, sent in the same transaction, with ids and no names.
 - No names, messages, codes or photos in logs, and none in the readonly role's grants (`SCHEMA_TABLES`).
 - Services take the time from the `Clock` port, so tests can move it.
 - Before `1.0.0` there is no backward compatibility: delete old code, and edit the first migration instead of adding one.

@@ -8,6 +8,8 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
+use crate::news::CHANNEL;
+
 /// Maps a driver error to `DomainError::Internal` under the dotted log key `key`.
 pub fn internal(key: &'static str) -> impl FnOnce(sqlx::Error) -> DomainError {
     move |error| DomainError::internal(key, error)
@@ -90,7 +92,8 @@ pub fn unreadable(name: &str) -> sqlx::Error {
     }
 }
 
-/// Saves notifications in the transaction of the event they announce.
+/// Saves notifications in the transaction of the event they announce. Open clients hear of them
+/// when it commits ([`NewsFeed`](crate::news::NewsFeed)).
 pub async fn insert_notifications(
     connection: &mut PgConnection,
     notifications: &[Notification],
@@ -112,17 +115,22 @@ pub async fn insert_notifications(
     }
     // The join leaves out accounts that were deleted a moment ago.
     sqlx::query(
-        "INSERT INTO notifications (id, user_id, subject_id, kind, created_at) \
-         SELECT new.id, new.user_id, new.subject_id, new.kind, new.created_at \
-         FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::timestamptz[]) \
-           AS new (id, user_id, subject_id, kind, created_at) \
-         JOIN auth.users ON users.id = new.user_id",
+        "WITH saved AS ( \
+           INSERT INTO notifications (id, user_id, subject_id, kind, created_at) \
+           SELECT new.id, new.user_id, new.subject_id, new.kind, new.created_at \
+           FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::timestamptz[]) \
+             AS new (id, user_id, subject_id, kind, created_at) \
+           JOIN auth.users ON users.id = new.user_id RETURNING * \
+         ) SELECT pg_notify($6, json_build_object('type', 'notification', 'id', id, \
+           'user_id', user_id, 'subject_id', subject_id, 'kind', kind, \
+           'created_at', created_at)::text) FROM saved",
     )
     .bind(ids)
     .bind(users)
     .bind(subjects)
     .bind(kinds)
     .bind(times)
+    .bind(CHANNEL)
     .execute(connection)
     .await?;
     Ok(())

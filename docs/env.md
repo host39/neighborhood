@@ -36,6 +36,18 @@ Invalid or missing variables stop the process with a dotted key and every offend
 
 With SSL on, connections use `verify-full`: the certificate must chain to a trusted root and match `DB_HOST`.
 
+## Push
+
+Tells residents about a visitor while the app is closed ([ADR-007](./adr/007-live-news-and-push.md)). It is off unless both `PUSH_KEY` and `PUSH_CONTACT` are set. Setting only one stops the server at startup.
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `PUSH_KEY` | No | none | The server's secret key towards push services. Make one with `server push-key`. With another key, every device has to subscribe again |
+| `PUSH_CONTACT` | No | none | How a push service reaches you when something is wrong: `mailto:admin@example.com` or an `https` address. Push services see it |
+| `PUSH_PRIVATE_HOSTS` | No | none | Comma-separated host names of push services in your own network, for example a self-hosted ntfy. Devices name their push service themselves, so the server refuses private addresses for every other host |
+
+A push service needs `https` with a certificate from a public authority. A private one is not supported.
+
 ## Migrate and Seed Binaries
 
 The local `migrate` binary and `server migrate` apply migrations even when `AUTO_MIGRATE=false`. Only these manual commands use the optional `DB_READONLY_*` pair. Avoid passing those credentials to the running API.
