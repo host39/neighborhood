@@ -46,6 +46,11 @@ export async function keptKey(userId: string): Promise<string | undefined> {
   );
 }
 
+/** Of every account, because the person signs out. */
+export async function dropKeys(): Promise<void> {
+  await access("readwrite", (store) => store.clear());
+}
+
 export async function dropKey(userId: string): Promise<void> {
   await access("readwrite", (store) => store.delete(userId));
 }

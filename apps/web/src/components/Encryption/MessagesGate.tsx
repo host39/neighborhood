@@ -19,7 +19,7 @@ export const MessagesGate: FC<{ children: ReactNode }> = ({ children }) => {
         <Notice
           tone="error"
           actions={
-            <Button variant="secondary" onClick={() => connectVault(user.id)}>
+            <Button variant="secondary" onClick={() => connectVault(user.id, user.username)}>
               Try Again
             </Button>
           }

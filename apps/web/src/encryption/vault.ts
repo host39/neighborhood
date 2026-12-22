@@ -7,7 +7,8 @@ import type { Vault as VaultKey } from "@wasm/vault";
 import { refusal } from "@web/api/client";
 import { type PasswordKeys, type SignedIn, signIn, signOut } from "@web/api/routes/accounts";
 import { changeVault, createVault, fetchNextEpoch, fetchVault } from "@web/api/routes/encryption";
-import { dropKey, keepKey, keptKey } from "@web/encryption/device";
+import { dropKey, dropKeys, keepKey, keptKey } from "@web/encryption/device";
+import { clearEpoch, hasVault, noteNewKey, readEpoch, writeEpoch } from "@web/encryption/memory";
 import { attempt, loadModule } from "@web/encryption/module";
 import { announce, askForKey, listen } from "@web/encryption/tabs";
 import { log } from "@web/logging";
@@ -23,7 +24,7 @@ export type Vault = {
   isKept: boolean;
 };
 
-type Account = { userId: string; key?: VaultKey };
+type Account = { userId: string; username: string; key?: VaultKey };
 
 const UNKNOWN: Vault = { lock: "loading", isKept: false };
 
@@ -45,8 +46,12 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+export function getVault(): Vault {
+  return vault;
+}
+
 export function useVault(): Vault {
-  return useSyncExternalStore(subscribe, () => vault);
+  return useSyncExternalStore(subscribe, getVault);
 }
 
 /** The account that is signed in, for as long as it stays the same one. */
@@ -72,25 +77,21 @@ export function requireKey(): { userId: string; key: VaultKey } {
   return { userId, key };
 }
 
-/** The last vault that a key opened here, so that a server cannot go back to an earlier one. */
-const epochKey = ({ userId }: Account) => `neighborhood.vault.${userId}`;
-const readEpoch = (mine: Account) => Number(localStorage.getItem(epochKey(mine)) ?? 0);
-
 function adopt(mine: Account, key: VaultKey, header: VaultResponse): void {
-  if (key.kid !== header.kid) {
+  if (key.kid !== header.kid || header.epoch < readEpoch(mine.username)) {
     key.free();
     throw refusal("This key does not open your messages any more.", "KEY_REPLACED");
   }
   mine.key?.free();
   mine.key = key;
-  localStorage.setItem(epochKey(mine), String(header.epoch));
+  writeEpoch(mine.username, header.epoch);
   publish({ lock: "open" });
 }
 
 /** Finds out how the messages are locked, and unlocks them when that takes no question. */
-export async function connectVault(userId: string): Promise<void> {
+export async function connectVault(userId: string, username: string): Promise<void> {
   disconnectVault();
-  const mine: Account = { userId };
+  const mine: Account = { userId, username };
   account = mine;
   try {
     await findKey(mine);
@@ -108,8 +109,12 @@ async function findKey(mine: Account): Promise<void> {
   checkSame(mine);
   if (!header) {
     password = undefined;
-    publish({ lock: readEpoch(mine) ? "doubtful" : "off" });
+    publish({ lock: hasVault(mine.username) ? "doubtful" : "off" });
     return;
+  }
+  if (!hasVault(mine.username)) {
+    // Also when it stays locked.
+    writeEpoch(mine.username, 0);
   }
   const kept = await quietly("web.vault.kept.failed", () => keptKey(userId));
   checkSame(mine);
@@ -148,15 +153,12 @@ export function disconnectVault(): void {
 /** Also forgets what this browser kept, because the person signs out. */
 export async function leaveVault(): Promise<void> {
   password = undefined;
-  if (account) {
-    const { userId } = account;
-    await quietly("web.vault.drop.failed", () => dropKey(userId));
-  }
+  await quietly("web.vault.drop.failed", dropKeys);
 }
 
 /** Believes the server that messages are not set up, because the person knows why. */
 export function settleDoubt(): void {
-  localStorage.removeItem(epochKey(currentAccount()));
+  clearEpoch(currentAccount().username);
   publish({ lock: "off" });
 }
 
@@ -181,7 +183,7 @@ async function openKey(kind: "password" | "recovery_key", secret: string): Promi
   const text = JSON.stringify(header);
   adopt(
     mine,
-    attempt(() => Key.unlock(text, kind, secret, readEpoch(mine))),
+    attempt(() => Key.unlock(text, kind, secret, readEpoch(mine.username))),
     header
   );
 }
@@ -257,7 +259,7 @@ export async function startVault(
   const session = await signIn(username, text);
   try {
     const { Vault: Key } = await loadModule();
-    const epoch = await fetchNextEpoch();
+    const epoch = Math.max(await fetchNextEpoch(), readEpoch(mine.username));
     const key = Key.generate();
     const body = attempt(() => key.create(session.password.stays, recoveryKey, epoch));
     // The answer can get lost although the server has the vault.
@@ -268,6 +270,7 @@ export async function startVault(
       key.free();
       throw failure ?? refusal("Messages were set up on another device.", "KEY_REPLACED");
     }
+    noteNewKey(key.kid);
     adopt(mine, key, header);
   } finally {
     endSession(session);

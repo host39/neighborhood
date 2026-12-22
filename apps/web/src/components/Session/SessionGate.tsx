@@ -18,7 +18,7 @@ import { renewPush, turnOffPush } from "@web/live/push";
 import { log } from "@web/logging";
 import path from "@web/routes/path";
 import { type Session, SessionContext } from "@web/session/context";
-import { clearToken, readToken, subscribeToken } from "@web/session/token";
+import { clearToken, readOwner, readToken, subscribeToken } from "@web/session/token";
 import { type FC, type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 
@@ -70,6 +70,18 @@ const Waiting: FC<WaitingProps> = ({ title, children, onCheck, onSignOut }) => (
   </AuthCard>
 );
 
+/** Another account would come without what this browser knows about the neighbors' keys. */
+const WrongAccount: FC = () => (
+  <AuthCard title="Not Your Account">
+    <PageTitle page="Not Your Account" />
+    <p className="text-muted">
+      The server says that this session belongs to somebody else. Sign in again. If this happens
+      once more, ask the administrator before you write to anybody.
+    </p>
+    <Button onClick={leave}>Sign Out</Button>
+  </AuthCard>
+);
+
 /** Ends everything on this device that belongs to the person. */
 async function leave(): Promise<void> {
   for (const end of [turnOffPush, leaveVault, () => signOut()]) {
@@ -111,14 +123,16 @@ const SignedIn: FC<{ children: ReactNode }> = ({ children }) => {
     };
   }, [data, changed]);
 
-  const userId = session?.user.id;
+  const username = readOwner();
+  const isOwn = data?.user.username.toLowerCase() === username?.toLowerCase();
+  const userId = isOwn ? session?.user.id : undefined;
   const isResident = session?.isResident ?? false;
   useEffect(() => {
-    if (!userId) {
+    if (!userId || !username) {
       return;
     }
     if (isResident) {
-      connectVault(userId);
+      connectVault(userId, username);
       renewPush();
     }
     const disconnectLive = connectLive();
@@ -126,10 +140,13 @@ const SignedIn: FC<{ children: ReactNode }> = ({ children }) => {
       disconnectLive();
       disconnectVault();
     };
-  }, [userId, isResident]);
+  }, [userId, username, isResident]);
 
   if (!data) {
     return error ? <Unreachable error={error} onRetry={reload} /> : <AppLoading />;
+  }
+  if (!isOwn) {
+    return <WrongAccount />;
   }
   if (!session) {
     return (

@@ -12,6 +12,7 @@ import {
   fetchSharing,
   saveSharing,
 } from "@web/api/routes/encryption";
+import { readRevision, writeRevision } from "@web/encryption/memory";
 import { attempt, loadModule } from "@web/encryption/module";
 import { requireKey } from "@web/encryption/vault";
 
@@ -42,14 +43,11 @@ let opened: Opened | undefined;
 /** The last operation. They share one sharing key and its revision, so they run one by one. */
 let last: Promise<unknown> = Promise.resolve();
 
-/** Of one key, because somebody who starts over begins at the first revision again. */
-const revisionKey = (key: VaultKey) => `neighborhood.sharing.${key.kid}`;
-
 async function save({ key, contacts }: Opened): Promise<void> {
   const body = attempt(() => contacts.save(key));
   const revision = await saveSharing(JSON.parse(body));
   contacts.saved(revision);
-  localStorage.setItem(revisionKey(key), String(revision));
+  writeRevision(key.kid, revision);
 }
 
 async function open(): Promise<Opened> {
@@ -58,18 +56,22 @@ async function open(): Promise<Opened> {
     return opened;
   }
   const [module, stored] = await Promise.all([loadModule(), fetchSharing()]);
-  const seen = Number(localStorage.getItem(revisionKey(key)) ?? 0);
-  if (!stored && seen) {
-    throw refusal("The server lost the key of your messages.", "SHARING_MISSING");
+  const seen = readRevision(key.kid);
+  // Without the accepted keys, the server could name new ones and nobody would notice.
+  if (!stored && seen !== 0) {
+    throw refusal(
+      "The server has no key for your messages. If you just set them up, open them on that device first.",
+      "SHARING_MISSING"
+    );
   }
   const contacts = attempt(() =>
     stored
-      ? module.Contacts.open(key, userId, JSON.stringify(stored), seen)
+      ? module.Contacts.open(key, userId, JSON.stringify(stored), seen ?? 0)
       : module.Contacts.start(userId)
   );
   const mine = { key, userId, contacts };
   if (stored) {
-    localStorage.setItem(revisionKey(key), String(stored.revision));
+    writeRevision(key.kid, stored.revision);
   } else {
     await save(mine);
   }
@@ -157,7 +159,12 @@ export function readConversation(
     }
     const read = (message: MessageResponse): OpenedMessage => {
       const { id, groupId, senderId, recipientId, kid, sealed } = message;
-      const problem = problems.get(groupId);
+      const isBetweenUs =
+        (senderId === mine.userId && recipientId === userId) ||
+        (senderId === userId && recipientId === mine.userId);
+      const problem = isBetweenUs
+        ? problems.get(groupId)
+        : "The server put this message here, but it belongs to somebody else.";
       if (problem) {
         return { ...message, problem };
       }
