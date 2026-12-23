@@ -64,7 +64,7 @@ pub async fn list(
 ) -> Result<List<AmenityResponse>, HttpError> {
     let found = state
         .amenities
-        .list(&caller, filter.archived, paging.options()?)
+        .list(&caller, filter.archived, None, paging.options()?)
         .await?;
     Ok(page(found, convert::amenity))
 }

@@ -281,7 +281,10 @@ pub async fn posts(
     Caller(caller): Caller,
     QueryParams(paging): QueryParams<Page>,
 ) -> Result<List<PostResponse>, HttpError> {
-    let found = state.community.posts(&caller, paging.options()?).await?;
+    let found = state
+        .community
+        .posts(&caller, None, paging.options()?)
+        .await?;
     Ok(page(found, convert::post))
 }
 

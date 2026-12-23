@@ -43,6 +43,7 @@ pub async fn me(
         user_id: caller.user_id,
         role: convert::role(caller.role),
         households: homes.into_iter().map(convert::home).collect(),
+        assistant: state.assistant.answers(&caller),
     }))
 }
 

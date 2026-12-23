@@ -1,6 +1,7 @@
 //! Helpers for colocated route tests: the app without a database, and a whole community on a
 //! throwaway one.
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,7 +12,8 @@ use axum::http::{HeaderMap, Method, Request, StatusCode};
 use http_body_util::BodyExt;
 use jiff::{SignedDuration, Timestamp};
 use neighborhood_core::{
-    Clock, Delivery, Environment, GateSettings, LogLevel, PushAlert, PushSender, SystemClock,
+    Clock, Delivery, Environment, GateSettings, LanguageModel, LogLevel, ModelMessage, ModelReply,
+    PushAlert, PushSender, SystemClock, ToolCall, ToolSpec,
 };
 use neighborhood_database::operations::migrate;
 use neighborhood_database::{DbConfig, DbPool, DbSsl, NewsFeed};
@@ -52,6 +54,7 @@ pub fn config() -> AppConfig {
             retention_days: 90,
         },
         push: None,
+        model: None,
         identity: testing::config(),
     }
 }
@@ -63,6 +66,7 @@ pub fn offline(config: &AppConfig, identity: &Identity) -> AppState {
         identity,
         Arc::new(SystemClock),
         config.gate.clone(),
+        None,
         None,
     )
 }
@@ -223,6 +227,56 @@ impl PushSender for Phones {
     }
 }
 
+/// A model that says what a test told it to, and does not answer once it ran out.
+#[derive(Default)]
+pub struct TestModel {
+    replies: Mutex<VecDeque<ModelReply>>,
+    heard: Mutex<Vec<ModelMessage>>,
+}
+
+impl TestModel {
+    pub fn will(&self, replies: Vec<ModelReply>) {
+        *self.replies.lock().expect("replies") = replies.into();
+    }
+
+    /// The conversation it was last sent.
+    pub fn heard(&self) -> Vec<ModelMessage> {
+        self.heard.lock().expect("heard").clone()
+    }
+}
+
+#[async_trait]
+impl LanguageModel for TestModel {
+    async fn reply(
+        &self,
+        _instructions: &str,
+        messages: &[ModelMessage],
+        _tools: &[ToolSpec],
+    ) -> Option<ModelReply> {
+        *self.heard.lock().expect("heard") = messages.to_vec();
+        self.replies.lock().expect("replies").pop_front()
+    }
+}
+
+pub fn says(text: &str) -> ModelReply {
+    ModelReply {
+        text: text.to_owned(),
+        calls: Vec::new(),
+    }
+}
+
+/// The model asks for one tool.
+pub fn call(name: &str, arguments: Value) -> ModelReply {
+    ModelReply {
+        text: String::new(),
+        calls: vec![ToolCall {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            arguments: arguments.to_string(),
+        }],
+    }
+}
+
 pub struct Person {
     pub id: Uuid,
     pub token: String,
@@ -236,6 +290,7 @@ pub struct Community {
     pub state: AppState,
     pub clock: Arc<TestClock>,
     pub phones: Arc<Phones>,
+    pub model: Arc<TestModel>,
     _background: JoinSet<()>,
     pub admin: Person,
     pub gate: Person,
@@ -260,12 +315,14 @@ impl Community {
         let clock = Arc::new(TestClock(Mutex::new(start)));
         let config = config();
         let phones = Arc::new(Phones::default());
+        let model = Arc::new(TestModel::default());
         let state = wire(
             db.clone(),
             &identity,
             clock.clone(),
             config.gate.clone(),
             Some(phones.clone()),
+            Some(model.clone()),
         );
         let mut background = JoinSet::new();
         let feed = NewsFeed::start(&db).await.expect("listening");
@@ -288,6 +345,7 @@ impl Community {
             state,
             clock,
             phones,
+            model,
             _background: background,
             admin,
             gate,

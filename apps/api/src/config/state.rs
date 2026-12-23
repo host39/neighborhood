@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use neighborhood_core::{
-    AmenityService, BillingService, CommunityService, GateDeskService, GateService,
-    HouseholdService, NotificationService, PushService, TeamService, TicketService,
+    AmenityService, AssistantService, BillingService, CommunityService, GateDeskService,
+    GateService, HouseholdService, NotificationService, PushService, SearchService, TeamService,
+    TicketService,
 };
 use neighborhood_database::DbPool;
 
@@ -26,4 +27,6 @@ pub struct AppState {
     pub community: Arc<CommunityService>,
     pub notifications: Arc<NotificationService>,
     pub push: Arc<PushService>,
+    pub search: Arc<SearchService>,
+    pub assistant: Arc<AssistantService>,
 }

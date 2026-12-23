@@ -8,6 +8,7 @@
 //! HTTP framework crates.
 
 pub mod amenities;
+pub mod assistant;
 pub mod billing;
 pub mod community;
 pub mod envelopes;
@@ -17,12 +18,16 @@ pub mod health;
 pub mod households;
 pub mod notifications;
 pub mod push;
+pub mod search;
 pub mod team;
 pub mod tickets;
 
 pub use crate::amenities::{
     AmenityResponse, CreateAmenityRequest, PublishSlotsRequest, ReservationResponse,
     ReserveSlotRequest, SlotInput, SlotResponse, UpdateAmenityRequest,
+};
+pub use crate::assistant::{
+    AnswerTableResponse, AskAssistantRequest, AssistantAnswerResponse, AssistantMessage, Speaker,
 };
 pub use crate::billing::{
     BillLineResponse, BillResponse, BillStanding, BillStatus, BillingSummaryResponse, BillingTerms,
@@ -53,6 +58,7 @@ pub use crate::notifications::{
     LiveEvent, NotificationKind, NotificationResponse, ReadNotificationsRequest,
 };
 pub use crate::push::{PushSettingsResponse, SubscribePushRequest, UnsubscribePushRequest};
+pub use crate::search::{HomeResultResponse, SearchResponse};
 pub use crate::team::{AssignDutyRequest, Duty, TeamMemberResponse};
 pub use crate::tickets::{
     OpenTicketRequest, TicketCategory, TicketDetailsResponse, TicketResponse, TicketStatus,

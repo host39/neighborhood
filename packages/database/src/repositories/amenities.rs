@@ -72,22 +72,28 @@ impl AmenityRepository for SqlxAmenityRepository {
     async fn list(
         &self,
         archived: bool,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<Amenity>> {
         let (limit, offset) = window(page);
         let rows = sqlx::query(
-            "SELECT * FROM amenities WHERE $1 OR archived_at IS NULL \
-             ORDER BY lower(name), id LIMIT $2 OFFSET $3",
+            "SELECT * FROM amenities WHERE ($1 OR archived_at IS NULL) \
+               AND ($2::text IS NULL OR strpos(lower(concat_ws(' ', name, description)), $2) > 0) \
+             ORDER BY lower(name), id LIMIT $3 OFFSET $4",
         )
         .bind(archived)
+        .bind(query)
         .bind(limit)
         .bind(offset)
         .try_map(|row| amenity(&row))
         .fetch_all(&self.pool);
-        let total =
-            sqlx::query_scalar("SELECT count(*) FROM amenities WHERE $1 OR archived_at IS NULL")
-                .bind(archived)
-                .fetch_one(&self.pool);
+        let total = sqlx::query_scalar(
+            "SELECT count(*) FROM amenities WHERE ($1 OR archived_at IS NULL) \
+               AND ($2::text IS NULL OR strpos(lower(concat_ws(' ', name, description)), $2) > 0)",
+        )
+        .bind(archived)
+        .bind(query)
+        .fetch_one(&self.pool);
         let (items, total) =
             tokio::try_join!(rows, total).map_err(internal("database.amenities.list.failed"))?;
         Ok(PaginatedResult {

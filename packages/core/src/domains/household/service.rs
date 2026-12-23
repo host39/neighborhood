@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use uuid::Uuid;
 
 use crate::domains::household::entities::{
-    Home, Household, HouseholdChange, HouseholdDetails, Membership,
+    Home, Household, HouseholdChange, HouseholdDetails, Membership, RegisteredHome,
 };
 use crate::domains::household::repository::HouseholdRepository;
 use crate::domains::household::residency::Residency;
@@ -47,6 +48,52 @@ impl HouseholdService {
     ) -> DomainResult<PaginatedResult<Household>> {
         actor.require_administrator()?;
         self.households.list(archived, page).await
+    }
+
+    /// Households in use by label. `query` matches a part of the label or of a resident's name.
+    pub async fn registry(
+        &self,
+        actor: &Actor,
+        query: Option<&str>,
+        page: PaginationOptions,
+    ) -> DomainResult<PaginatedResult<RegisteredHome>> {
+        actor.require_administrator()?;
+        let homes = self.households.registry().await?;
+        let members: Vec<Uuid> = homes
+            .iter()
+            .flat_map(|(_, members)| members.clone())
+            .collect();
+        let accounts = self.accounts.active(&members).await?;
+        let names: HashMap<Uuid, String> = accounts
+            .into_iter()
+            .map(|account| (account.id, account.name))
+            .collect();
+        // Names are sealed in the database, so they are searched here.
+        let query = query.unwrap_or_default();
+        let found: Vec<RegisteredHome> = homes
+            .into_iter()
+            .map(|(household, members)| RegisteredHome {
+                household,
+                residents: members
+                    .iter()
+                    .filter_map(|id| names.get(id).cloned())
+                    .collect(),
+            })
+            .filter(|home| {
+                home.residents
+                    .iter()
+                    .chain([&home.household.label])
+                    .any(|text| text.to_lowercase().contains(query))
+            })
+            .collect();
+        Ok(PaginatedResult {
+            total: found.len() as u64,
+            items: found
+                .into_iter()
+                .skip(page.offset as usize)
+                .take(page.limit as usize)
+                .collect(),
+        })
     }
 
     /// The households a visitor can ask for, for gate staff. Callers show the labels only: areas

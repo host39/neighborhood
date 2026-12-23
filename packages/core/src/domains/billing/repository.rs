@@ -4,7 +4,7 @@ use jiff::civil::Date;
 use uuid::Uuid;
 
 use crate::domains::billing::entities::{
-    Bill, BillFilter, BillingSummary, ExtraCharge, Month, Payment, Rate, Terms,
+    Bill, BillFilter, BillingSummary, ExtraCharge, HomeStanding, Month, Payment, Rate, Terms,
 };
 use crate::domains::household::Household;
 use crate::domains::notification::Notification;
@@ -63,6 +63,14 @@ pub trait BillingRepository: Send + Sync {
         currency: &str,
         overdue_on: Date,
     ) -> DomainResult<BillingSummary>;
+
+    /// Every home that ever had a bill in `currency`, by label. `late` counts bills from `since` on.
+    async fn homes(
+        &self,
+        since: Option<Month>,
+        currency: &str,
+        today: Date,
+    ) -> DomainResult<Vec<HomeStanding>>;
 
     /// `false` when the bill is paid or void already.
     async fn pay(&self, id: Uuid, payment: &Payment) -> DomainResult<bool>;

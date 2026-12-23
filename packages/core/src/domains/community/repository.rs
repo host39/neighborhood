@@ -63,10 +63,12 @@ pub trait CommunityRepository: Send + Sync {
 
     async fn insert_post(&self, post: &Post, notifications: &[Notification]) -> DomainResult<()>;
 
-    /// Newest first, without neighbors' posts across a block.
+    /// Newest first, without neighbors' posts across a block. `query` is part of the title or the
+    /// text, in lowercase.
     async fn posts(
         &self,
         viewer: Uuid,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<Post>>;
 

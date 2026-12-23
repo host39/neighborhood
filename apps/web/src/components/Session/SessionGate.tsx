@@ -111,7 +111,7 @@ const SignedIn: FC<{ children: ReactNode }> = ({ children }) => {
     if (!data?.caller) {
       return undefined;
     }
-    const { role, households } = data.caller;
+    const { role, households, assistant } = data.caller;
     return {
       user: changed ?? data.user,
       homes: households,
@@ -120,6 +120,7 @@ const SignedIn: FC<{ children: ReactNode }> = ({ children }) => {
       isMaintenance: role === "maintenance",
       isGate: role === "gate",
       isResident: households.length > 0,
+      hasAssistant: assistant,
       setUser,
       signOut: leave,
     };

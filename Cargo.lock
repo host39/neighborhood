@@ -1415,6 +1415,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff",
+ "neighborhood-assistant",
  "neighborhood-contracts",
  "neighborhood-core",
  "neighborhood-database",
@@ -1436,6 +1437,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "neighborhood-assistant"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "neighborhood-core",
+ "rustls",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
+ "webpki-roots",
+]
+
+[[package]]
 name = "neighborhood-contracts"
 version = "0.0.0"
 dependencies = [
@@ -1452,6 +1473,7 @@ name = "neighborhood-core"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "jiff",
  "serde_json",
  "thiserror",

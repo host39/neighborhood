@@ -18,6 +18,7 @@ Neighborhood is a simple, self-hosted app for running a residential community, a
 - **Help desk**: tickets that residents raise with the committee, assigned to whoever repairs it.
 - **Gate**: guest, delivery and recurring passes, and resident approval for unplanned visitors.
 - **Community**: a neighbor directory where residents choose who can contact them, end-to-end encrypted messages, posts, and quiet notification settings.
+- **Finding things**: one search over what each person may see, keyboard shortcuts, and optional questions to an AI model of your choice for administrators.
 
 ---
 
@@ -98,6 +99,7 @@ See [local checks](CLAUDE.md#local-checks) for Postgres and Bruno integration te
 | `packages/core` | `neighborhood-core` | Domain entities, services, ports, shared errors and types |
 | `packages/database` | `neighborhood-database` | Postgres pool, env, migrations, seed, sqlx repositories |
 | `packages/middleware` | `neighborhood-middleware` | CORS, error handler, request id, request logger |
+| `packages/assistant` | `neighborhood-assistant` | Client of an OpenAI-compatible language model |
 | `packages/push` | `neighborhood-push` | Web Push client: encryption, server key and delivery |
 | `packages/vault` | `neighborhood-vault` | Client side of encrypted messages, for the web app as WebAssembly |
 | `packages/logger` | `neighborhood-logger` | tracing subscriber (readable locally, JSON elsewhere) |

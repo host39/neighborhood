@@ -7,8 +7,8 @@ use jiff::tz::TimeZone;
 use uuid::Uuid;
 
 use crate::domains::billing::entities::{
-    Bill, BillFilter, BillingSummary, CHARGES_MAX, ChargeBasis, ExtraCharge, IssuePreview,
-    IssueRun, IssueSummary, Month, PaymentMethod, Rate, Standing, Terms,
+    Bill, BillFilter, BillingSummary, CHARGES_MAX, ChargeBasis, ExtraCharge, HomeStanding,
+    IssuePreview, IssueRun, IssueSummary, Month, PaymentMethod, Rate, Standing, Terms,
 };
 use crate::domains::billing::repository::BillingRepository;
 use crate::domains::household::Residency;
@@ -143,6 +143,20 @@ impl BillingService {
             .summary(month, &rate.currency, today)
             .await
             .map(Some)
+    }
+
+    /// How every home stands. `late` counts bills from `since` on.
+    pub async fn homes(
+        &self,
+        actor: &Actor,
+        since: Option<Month>,
+    ) -> DomainResult<Vec<HomeStanding>> {
+        actor.require_committee()?;
+        let today = self.today();
+        match self.billing.rate(Month::containing(today)).await? {
+            Some(rate) => self.billing.homes(since, &rate.currency, today).await,
+            None => Ok(Vec::new()),
+        }
     }
 
     /// What [`issue`](Self::issue) would do now.

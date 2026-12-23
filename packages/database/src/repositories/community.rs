@@ -36,9 +36,10 @@ const NEIGHBORS: &str = "SELECT residents.user_id, residents.labels, \
      LEFT JOIN contact_settings ON contact_settings.user_id = residents.user_id";
 
 /// Neighbors' posts are hidden across a block, in both directions. Announcements never are.
-const VISIBLE_POSTS: &str = "FROM posts WHERE announcement OR author_id IS NULL OR NOT EXISTS ( \
+const VISIBLE_POSTS: &str = "FROM posts WHERE (announcement OR author_id IS NULL OR NOT EXISTS ( \
        SELECT FROM neighbor_ties WHERE kind = 'block' \
-         AND ((user_id = $1 AND other_id = author_id) OR (user_id = author_id AND other_id = $1)))";
+         AND ((user_id = $1 AND other_id = author_id) OR (user_id = author_id AND other_id = $1)))) \
+     AND ($2::text IS NULL OR strpos(lower(concat_ws(' ', title, body)), $2) > 0)";
 
 #[derive(Clone, Debug)]
 pub struct SqlxCommunityRepository {
@@ -389,13 +390,15 @@ impl CommunityRepository for SqlxCommunityRepository {
     async fn posts(
         &self,
         viewer: Uuid,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<Post>> {
         let (limit, offset) = window(page);
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT * {VISIBLE_POSTS} ORDER BY id DESC LIMIT $2 OFFSET $3"
+            "SELECT * {VISIBLE_POSTS} ORDER BY id DESC LIMIT $3 OFFSET $4"
         )))
         .bind(viewer)
+        .bind(query)
         .bind(limit)
         .bind(offset)
         .try_map(|row| post(&row))
@@ -404,6 +407,7 @@ impl CommunityRepository for SqlxCommunityRepository {
             "SELECT count(*) {VISIBLE_POSTS}"
         )))
         .bind(viewer)
+        .bind(query)
         .fetch_one(&self.pool);
         let (items, total) =
             tokio::try_join!(rows, total).map_err(internal("database.community.posts.failed"))?;

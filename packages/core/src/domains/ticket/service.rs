@@ -46,6 +46,7 @@ impl TicketService {
         status: Option<TicketStatus>,
         category: Option<TicketCategory>,
         unresolved: bool,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<(PaginatedResult<Ticket>, HashMap<Uuid, String>)> {
         self.require_access(actor).await?;
@@ -60,6 +61,7 @@ impl TicketService {
             status,
             category,
             unresolved,
+            query: query.map(str::to_owned),
         };
         let found = self.tickets.list(&filter, page).await?;
         let names = self

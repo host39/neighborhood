@@ -9,4 +9,8 @@ export type MeResponse = { userId: string, role: Role,
 /**
  * The households the caller lives in. Without one, a resident sees nothing of the community.
  */
-households: Array<HomeResponse>, };
+households: Array<HomeResponse>, 
+/**
+ * The caller may ask the assistant.
+ */
+assistant: boolean, };

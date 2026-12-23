@@ -48,9 +48,12 @@ export const BillActions: FC<{ bill: BillResponse }> = ({ bill }) => {
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => setDialog("pay")}>Mark as Paid</Button>
+        <Button data-shortcut="r" onClick={() => setDialog("pay")}>
+          Mark as Paid
+        </Button>
         <Button
           variant="secondary"
+          data-shortcut="m"
           disabled={isRunning || isReminded}
           onClick={async () => {
             setIsReminded(await run(() => remindBill(bill.id)));

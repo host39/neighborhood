@@ -62,7 +62,8 @@ fn update(row: &PgRow) -> sqlx::Result<TicketUpdate> {
 /// `$1` is the person, `$2` whether tickets assigned to them count too.
 const LISTED: &str = "($1::uuid IS NULL OR author_id = $1 OR ($2 AND assignee_id = $1)) \
      AND ($3::text IS NULL OR status = $3) AND ($4::text IS NULL OR category = $4) \
-     AND (NOT $5 OR status NOT IN ('resolved', 'closed'))";
+     AND (NOT $5 OR status NOT IN ('resolved', 'closed')) \
+     AND ($6::text IS NULL OR strpos(lower(concat_ws(' ', label, title, body)), $6) > 0)";
 
 #[async_trait]
 impl TicketRepository for SqlxTicketRepository {
@@ -83,25 +84,28 @@ impl TicketRepository for SqlxTicketRepository {
             "SELECT tickets.*, label FROM tickets \
              JOIN households ON households.id = household_id WHERE {LISTED} \
              ORDER BY urgent AND status NOT IN ('resolved', 'closed') DESC, updated_at DESC, \
-               tickets.id LIMIT $6 OFFSET $7"
+               tickets.id LIMIT $7 OFFSET $8"
         )))
         .bind(person)
         .bind(assigned)
         .bind(status)
         .bind(category)
         .bind(filter.unresolved)
+        .bind(&filter.query)
         .bind(limit)
         .bind(offset)
         .try_map(|row| ticket(&row))
         .fetch_all(&self.pool);
         let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT count(*) FROM tickets WHERE {LISTED}"
+            "SELECT count(*) FROM tickets \
+             JOIN households ON households.id = household_id WHERE {LISTED}"
         )))
         .bind(person)
         .bind(assigned)
         .bind(status)
         .bind(category)
         .bind(filter.unresolved)
+        .bind(&filter.query)
         .fetch_one(&self.pool);
         let (items, total) =
             tokio::try_join!(rows, total).map_err(internal("database.tickets.list.failed"))?;

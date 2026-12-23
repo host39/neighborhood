@@ -41,6 +41,7 @@ export const Assignment: FC<{ ticket: TicketResponse }> = ({ ticket }) => {
         />
         <Select
           label="Assigned To"
+          data-shortcut="a"
           options={[{ value: "", label: "Nobody Yet" }, ...people]}
           disabled={isRunning}
           value={ticket.assigneeId ?? ""}

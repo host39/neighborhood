@@ -15,6 +15,7 @@ pub trait AmenityRepository: Send + Sync {
     async fn list(
         &self,
         archived: bool,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<Amenity>>;
 

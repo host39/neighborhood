@@ -1,12 +1,13 @@
 //! Request deadline: a request whose handler, including reading its body, takes longer than
-//! [`REQUEST_TIMEOUT`] gets `408 Request Timeout` and its work is dropped.
+//! [`REQUEST_TIMEOUT`] gets `408 Request Timeout` and its work is dropped. One route may be given
+//! more time.
 //!
 //! The deadline ends when the response head is ready, so a streamed response body is not cut off.
 //! The server bounds the time to send headers itself (`apps/api` `helpers::serve`).
 
 use std::time::Duration;
 
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -15,8 +16,20 @@ use crate::error_handler::HttpError;
 
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-pub async fn deadline(request: Request, next: Next) -> Response {
-    match tokio::time::timeout(REQUEST_TIMEOUT, next.run(request)).await {
+/// The route that waits for something slower than the database.
+#[derive(Clone, Copy, Debug)]
+pub struct SlowRoute {
+    pub path: &'static str,
+    pub timeout: Duration,
+}
+
+pub async fn deadline(State(slow): State<SlowRoute>, request: Request, next: Next) -> Response {
+    let limit = if request.uri().path() == slow.path {
+        slow.timeout
+    } else {
+        REQUEST_TIMEOUT
+    };
+    match tokio::time::timeout(limit, next.run(request)).await {
         Ok(response) => response,
         Err(_) => HttpError::status(
             StatusCode::REQUEST_TIMEOUT,
@@ -37,16 +50,19 @@ mod tests {
     use super::*;
 
     fn app() -> Router {
+        let late = || async {
+            tokio::time::sleep(REQUEST_TIMEOUT * 2).await;
+            "late"
+        };
+        let slow = SlowRoute {
+            path: "/model",
+            timeout: REQUEST_TIMEOUT * 3,
+        };
         Router::new()
             .route("/fast", get(|| async { "ok" }))
-            .route(
-                "/slow",
-                get(|| async {
-                    tokio::time::sleep(REQUEST_TIMEOUT * 2).await;
-                    "late"
-                }),
-            )
-            .layer(axum::middleware::from_fn(deadline))
+            .route("/slow", get(late))
+            .route("/model", get(late))
+            .layer(axum::middleware::from_fn_with_state(slow, deadline))
     }
 
     async fn status(path: &str) -> StatusCode {
@@ -63,7 +79,8 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn leaves_fast_requests_alone() {
+    async fn leaves_fast_requests_and_the_slow_route_alone() {
+        assert_eq!(status("/model").await, StatusCode::OK);
         assert_eq!(status("/fast").await, StatusCode::OK);
     }
 }

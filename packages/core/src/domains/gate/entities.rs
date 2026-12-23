@@ -253,13 +253,16 @@ pub struct RequestFilter {
     pub scope: VisitorScope,
     /// Only requests without an answer, made after this time.
     pub pending_since: Option<Timestamp>,
+    /// Part of the visitor's name, phone number, note or the household's label, in lowercase.
+    pub query: Option<String>,
 }
 
 impl RequestFilter {
-    pub fn new(scope: VisitorScope, pending: bool, now: Timestamp) -> Self {
+    pub fn new(scope: VisitorScope, pending: bool, query: Option<&str>, now: Timestamp) -> Self {
         Self {
             scope,
             pending_since: pending.then(|| now - ANSWER_MINUTES.minutes()),
+            query: query.map(str::to_owned),
         }
     }
 }

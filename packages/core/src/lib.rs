@@ -17,10 +17,14 @@ pub use crate::domains::amenity::{
     Amenity, AmenityChange, AmenityRepository, AmenityService, NewSlot, Reservation,
     ReservationDetails, ReservationFilter, ReserveOutcome, Slot, SlotDetails,
 };
+pub use crate::domains::assistant::{
+    Answer as AssistantAnswer, AnswerTable, AssistantService, AssistantTools, LanguageModel,
+    ModelMessage, ModelReply, ToolCall, ToolSpec,
+};
 pub use crate::domains::billing::{
     Bill, BillFilter, BillLine, BillStatus, BillingRepository, BillingService, BillingSummary,
-    ChargeBasis, ExtraCharge, IssuePreview, IssueSummary, Month, Payment, PaymentMethod, Rate,
-    Standing, Terms,
+    ChargeBasis, ExtraCharge, HomeStanding, IssuePreview, IssueSummary, Month, Payment,
+    PaymentMethod, Rate, Standing, Terms,
 };
 pub use crate::domains::community::{
     CommunityRepository, CommunityService, ContactSettings, Conversation, Message, Neighbor,
@@ -35,7 +39,7 @@ pub use crate::domains::gate::{
 };
 pub use crate::domains::household::{
     Home, Household, HouseholdChange, HouseholdDetails, HouseholdRepository, HouseholdService,
-    Member, Membership, Relation, Residency,
+    Member, Membership, RegisteredHome, Relation, Residency,
 };
 pub use crate::domains::notification::{
     News, Notification, NotificationKind, NotificationRepository, NotificationService, notify,
@@ -43,6 +47,7 @@ pub use crate::domains::notification::{
 pub use crate::domains::push::{
     Delivery, PushAlert, PushRepository, PushSender, PushService, PushSubscription,
 };
+pub use crate::domains::search::{HomeResult, SearchResults, SearchService};
 pub use crate::domains::team::{Duty, TeamRepository, TeamService};
 pub use crate::domains::ticket::{
     NewTicket, Ticket, TicketCategory, TicketChange, TicketDetails, TicketFilter, TicketPart,

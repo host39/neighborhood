@@ -227,10 +227,11 @@ impl CommunityService {
     pub async fn posts(
         &self,
         actor: &Actor,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<PostView>> {
         self.residency.require_community(actor).await?;
-        let found = self.community.posts(actor.user_id, page).await?;
+        let found = self.community.posts(actor.user_id, query, page).await?;
         let names = self
             .names(found.items.iter().filter_map(|post| post.author_id))
             .await?;
