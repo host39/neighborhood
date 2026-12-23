@@ -2,6 +2,10 @@
 import type { TicketStatus } from "./TicketStatus";
 
 /**
- * A reply, a new status, or both.
+ * A reply, a new status, or for the committee another assignee or urgency.
  */
-export type UpdateTicketRequest = { status?: TicketStatus, body?: string, };
+export type UpdateTicketRequest = { status?: TicketStatus, urgent?: boolean, 
+/**
+ * `null` takes the ticket from whoever has it.
+ */
+assigneeId?: string | null, body?: string, };

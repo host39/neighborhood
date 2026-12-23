@@ -7,4 +7,5 @@ pub mod gate;
 pub mod household;
 pub mod notification;
 pub mod push;
+pub mod team;
 pub mod ticket;

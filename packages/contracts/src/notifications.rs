@@ -16,10 +16,12 @@ pub enum NotificationKind {
     Post,
     /// Somebody waits at the gate.
     VisitorRequest,
-    /// An administrator answered the caller's ticket. For administrators, a resident opened one
-    /// or opened it again.
+    /// The help desk answered the caller's ticket. For the help desk, a resident opened one or
+    /// opened it again, or one was assigned to the caller.
     Ticket,
     Bill,
+    /// A bill is still unpaid.
+    BillReminder,
     /// An administrator withdrew a slot the household had reserved.
     ReservationCancelled,
 }

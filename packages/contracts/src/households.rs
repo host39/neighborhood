@@ -14,6 +14,10 @@ pub enum Role {
     Administrator,
     /// Works at the gate.
     Gate,
+    /// A resident who helps to run the community.
+    Committee,
+    /// Works on the tickets that are assigned to them.
+    Maintenance,
     Resident,
 }
 

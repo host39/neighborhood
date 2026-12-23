@@ -5,6 +5,7 @@
 //! - [`Identity`] starts rsauth on the database, mounts its routes, and puts its guard in front
 //!   of the application's `/api` routes.
 //! - [`Caller`] turns the signed-in account into core's [`Actor`].
+//! - [`Duties`] adds what the application knows about an account to rsauth's role.
 //! - [`Session`] lets a stream ask again who the caller is, long after the guard ran.
 //! - [`Directory`] is core's `Accounts` port, through rsauth's service and never its tables.
 //! - [`Keyrings`] is core's `KeyGroups` port, through rsauth's sharing service.
@@ -17,7 +18,8 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::routing::Router;
 use neighborhood_core::{
-    Account, Accounts, Actor, BoxError, DomainError, DomainResult, KeyGroups, Role,
+    Account, Accounts, Actor, BoxError, DomainError, DomainResult, Duty, KeyGroups, Role,
+    TeamRepository,
 };
 use neighborhood_database::{DbPool, Env};
 use neighborhood_middleware::{HttpError, method_not_allowed};
@@ -87,8 +89,11 @@ impl Identity {
     }
 
     /// Core's `Accounts` port.
-    pub fn directory(&self) -> Directory {
-        Directory(Arc::clone(self.0.service()))
+    pub fn directory(&self, duties: Duties) -> Directory {
+        Directory {
+            accounts: Arc::clone(self.0.service()),
+            duties,
+        }
     }
 
     /// Core's `KeyGroups` port.
@@ -97,8 +102,11 @@ impl Identity {
     }
 
     /// What [`Session`] checks its token with.
-    pub fn sessions(&self) -> Sessions {
-        Sessions(Arc::clone(self.0.service()))
+    pub fn sessions(&self, duties: Duties) -> Sessions {
+        Sessions {
+            accounts: Arc::clone(self.0.service()),
+            duties,
+        }
     }
 
     /// Deletes expired sessions and old sign-in failure records.
@@ -115,23 +123,62 @@ impl Identity {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Caller(pub Actor);
 
-impl<S: Send + Sync> FromRequestParts<S> for Caller {
+impl FromRequestParts<AppState> for Caller {
     type Rejection = HttpError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         // The guard refuses everybody else first, so this fails only on a route mounted outside it.
         let user = AuthUser::from_request_parts(parts, state)
             .await
             .map_err(|_| DomainError::internal("api.auth.guard.missing", "no guard ran"))?;
-        Ok(Self(Actor {
-            user_id: user.user_id.as_uuid(),
-            role: role(user.role),
-        }))
+        let actor = state.duties.actor(user.user_id, user.role).await?;
+        Ok(Self(actor))
+    }
+}
+
+/// Committee members and maintenance staff are ordinary accounts to rsauth.
+#[derive(Clone)]
+pub struct Duties(Arc<dyn TeamRepository>);
+
+impl Duties {
+    pub fn new(team: Arc<dyn TeamRepository>) -> Self {
+        Self(team)
+    }
+
+    async fn actor(&self, user_id: rsauth::UserId, held: rsauth::Role) -> DomainResult<Actor> {
+        let user_id = user_id.as_uuid();
+        let role = role(held);
+        let duties = match role {
+            Role::Resident => self.0.duties(&[user_id]).await?,
+            _ => Vec::new(),
+        };
+        Ok(Actor {
+            user_id,
+            role: with_duty(role, user_id, &duties),
+        })
+    }
+}
+
+/// A duty counts for ordinary accounts only: a role in rsauth goes first.
+fn with_duty(role: Role, user_id: Uuid, duties: &[(Uuid, Duty)]) -> Role {
+    if role != Role::Resident {
+        return role;
+    }
+    match duties.iter().find(|(id, _)| *id == user_id) {
+        Some((_, Duty::Committee)) => Role::Committee,
+        Some((_, Duty::Maintenance)) => Role::Maintenance,
+        None => Role::Resident,
     }
 }
 
 #[derive(Clone)]
-pub struct Sessions(Arc<AuthService>);
+pub struct Sessions {
+    accounts: Arc<AuthService>,
+    duties: Duties,
+}
 
 /// The session a request came with, for an answer that outlives the guard's check.
 pub struct Session {
@@ -142,14 +189,21 @@ pub struct Session {
 impl Session {
     /// The caller as they are now, `None` once the session or the account has ended.
     pub async fn caller(&self) -> Option<Actor> {
-        let verified = self.sessions.0.verify(&self.token).await;
-        if let Err(error) = &verified {
-            tracing::debug!(error = %error, "api.auth.session.ended");
-        }
-        verified.ok().map(|principal| Actor {
-            user_id: principal.user_id.as_uuid(),
-            role: role(principal.role),
-        })
+        let principal = match self.sessions.accounts.verify(&self.token).await {
+            Ok(principal) => principal,
+            Err(error) => {
+                tracing::debug!(error = %error, "api.auth.session.ended");
+                return None;
+            }
+        };
+        let actor = self
+            .sessions
+            .duties
+            .actor(principal.user_id, principal.role);
+        actor
+            .await
+            .inspect_err(|error| tracing::warn!(error = %error, "api.auth.duties.failed"))
+            .ok()
     }
 }
 
@@ -184,7 +238,10 @@ fn role(role: rsauth::Role) -> Role {
 }
 
 #[derive(Clone)]
-pub struct Directory(Arc<AuthService>);
+pub struct Directory {
+    accounts: Arc<AuthService>,
+    duties: Duties,
+}
 
 #[async_trait]
 impl Accounts for Directory {
@@ -192,19 +249,21 @@ impl Accounts for Directory {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        let ids: Vec<rsauth::UserId> = ids.iter().copied().map(rsauth::UserId::from).collect();
-        let users = self
-            .0
-            .users(&ids)
-            .await
-            .map_err(|error| DomainError::internal("api.auth.accounts.failed", error))?;
+        let users: Vec<rsauth::UserId> = ids.iter().copied().map(rsauth::UserId::from).collect();
+        let users = async {
+            self.accounts
+                .users(&users)
+                .await
+                .map_err(|error| DomainError::internal("api.auth.accounts.failed", error))
+        };
+        let (users, duties) = tokio::try_join!(users, self.duties.0.duties(ids))?;
         Ok(users
             .into_iter()
             .filter(rsauth::User::is_active)
             .map(|user| Account {
                 id: user.id.as_uuid(),
                 name: user.display_name.to_string(),
-                role: role(user.role),
+                role: with_duty(role(user.role), user.id.as_uuid(), &duties),
             })
             .collect())
     }
@@ -314,6 +373,8 @@ mod tests {
     use axum::response::IntoResponse;
 
     use super::*;
+    use crate::helpers::auth::testing::identity;
+    use crate::helpers::testing::{config, offline};
 
     #[test]
     fn managers_work_at_the_gate() {
@@ -325,7 +386,8 @@ mod tests {
     #[tokio::test]
     async fn a_caller_without_a_guard_is_a_wiring_mistake() {
         let (mut parts, ()) = Request::new(()).into_parts();
-        let error = Caller::from_request_parts(&mut parts, &())
+        let state = offline(&config(), &identity().await);
+        let error = Caller::from_request_parts(&mut parts, &state)
             .await
             .expect_err("no guard ran");
         assert_eq!(

@@ -1,10 +1,13 @@
 //! Core values as their wire forms. The contracts know nothing of core, so the mapping is here.
 
+use std::collections::HashMap;
+
 use axum::Json;
-use jiff::civil::Weekday as CivilDay;
+use jiff::civil::{Date, Weekday as CivilDay};
 use neighborhood_contracts as wire;
 use neighborhood_core as core;
 use neighborhood_core::DomainResult;
+use uuid::Uuid;
 
 pub type Details<T> = Json<wire::DetailsResponse<T>>;
 pub type List<T> = Json<wire::ListResponse<T>>;
@@ -43,13 +46,32 @@ macro_rules! both_ways {
     };
 }
 
-both_ways!(TicketStatus: to_ticket_status, ticket_status { Open, InProgress, Resolved, Closed });
+both_ways!(TicketStatus: to_ticket_status, ticket_status {
+    Open,
+    InProgress,
+    Waiting,
+    Resolved,
+    Closed,
+});
+both_ways!(TicketCategory: to_ticket_category, ticket_category {
+    Plumbing,
+    Electrical,
+    Lifts,
+    Amenities,
+    Cleaning,
+    Security,
+    Other,
+});
+both_ways!(PaymentMethod: to_payment_method, payment_method { Upi, Bank, Cash, Cheque, Other });
+both_ways!(ChargeBasis: to_charge_basis, charge_basis { Home, Area });
 both_ways!(VisitorKind: to_visitor_kind, visitor_kind { Guest, Delivery, Cab, Help });
 
 pub fn role(role: core::Role) -> wire::Role {
     match role {
         core::Role::Administrator => wire::Role::Administrator,
         core::Role::Gate => wire::Role::Gate,
+        core::Role::Committee => wire::Role::Committee,
+        core::Role::Maintenance => wire::Role::Maintenance,
         core::Role::Resident => wire::Role::Resident,
     }
 }
@@ -100,8 +122,80 @@ pub fn rate(rate: core::Rate) -> wire::RateResponse {
     }
 }
 
-pub fn bill(bill: core::Bill) -> wire::BillResponse {
+pub fn to_duty(duty: wire::Duty) -> core::Duty {
+    match duty {
+        wire::Duty::Committee => core::Duty::Committee,
+        wire::Duty::Maintenance => core::Duty::Maintenance,
+    }
+}
+
+pub fn team_member(account: core::Account) -> wire::TeamMemberResponse {
+    wire::TeamMemberResponse {
+        user_id: account.id,
+        name: account.name,
+        role: role(account.role),
+    }
+}
+
+pub fn terms(terms: core::Terms) -> wire::BillingTerms {
+    wire::BillingTerms {
+        due_day: terms.due_day,
+        late_fee: terms.late_fee,
+        reminder_days: terms.reminder_days,
+    }
+}
+
+pub fn charge(charge: core::ExtraCharge) -> wire::ExtraChargeResponse {
+    wire::ExtraChargeResponse {
+        id: charge.id,
+        name: charge.name,
+        basis: charge_basis(charge.basis),
+        price: charge.price,
+    }
+}
+
+pub fn preview(preview: core::IssuePreview) -> wire::BillsPreviewResponse {
+    wire::BillsPreviewResponse {
+        homes: preview.homes,
+        amount: preview.amount,
+        smallest: preview.smallest,
+        largest: preview.largest,
+        currency: preview.currency,
+        due_on: preview.due_on,
+    }
+}
+
+pub fn billing_summary(summary: core::BillingSummary) -> wire::BillingSummaryResponse {
+    wire::BillingSummaryResponse {
+        currency: summary.currency,
+        billed: summary.billed,
+        collected: summary.collected,
+        overdue_homes: summary.overdue_homes,
+        overdue_amount: summary.overdue_amount,
+    }
+}
+
+/// `today` decides whether the bill is overdue.
+pub fn bill(bill: core::Bill, today: Date) -> wire::BillResponse {
+    let status = match bill.status(today) {
+        core::BillStatus::Due => wire::BillStatus::Due,
+        core::BillStatus::Overdue => wire::BillStatus::Overdue,
+        core::BillStatus::Paid => wire::BillStatus::Paid,
+        core::BillStatus::Void => wire::BillStatus::Void,
+    };
+    let line = |line: core::BillLine| wire::BillLineResponse {
+        name: line.name,
+        amount: line.amount,
+    };
+    let payment = |payment: core::Payment| wire::PaymentResponse {
+        paid_on: payment.paid_on,
+        method: payment_method(payment.method),
+        late_fee: payment.late_fee,
+        recorded_at: payment.recorded_at,
+    };
     wire::BillResponse {
+        status,
+        owed: bill.owed(today),
         id: bill.id,
         household_id: bill.household_id,
         household_label: bill.household_label,
@@ -109,8 +203,13 @@ pub fn bill(bill: core::Bill) -> wire::BillResponse {
         area: bill.area,
         price: bill.price,
         currency: bill.currency,
+        charges: bill.charges.into_iter().map(line).collect(),
         amount: bill.amount,
+        due_on: bill.due_on,
+        late_fee: bill.late_fee,
         issued_at: bill.issued_at,
+        reminded_at: bill.reminded_at,
+        payment: bill.payment.map(payment),
         voided_at: bill.voided_at,
         void_reason: bill.void_reason,
     }
@@ -162,12 +261,18 @@ pub fn reservation(found: core::ReservationDetails) -> wire::ReservationResponse
     }
 }
 
-pub fn ticket(ticket: core::Ticket) -> wire::TicketResponse {
+pub fn ticket(ticket: core::Ticket, names: &HashMap<Uuid, String>) -> wire::TicketResponse {
+    let name = |id: Uuid| names.get(&id).cloned();
     wire::TicketResponse {
         id: ticket.id,
         household_id: ticket.household_id,
         household_label: ticket.household_label,
         author_id: ticket.author_id,
+        author_name: name(ticket.author_id),
+        assignee_id: ticket.assignee_id,
+        assignee_name: ticket.assignee_id.and_then(name),
+        category: ticket_category(ticket.category),
+        urgent: ticket.urgent,
         title: ticket.title,
         body: ticket.body,
         status: ticket_status(ticket.status),
@@ -177,16 +282,23 @@ pub fn ticket(ticket: core::Ticket) -> wire::TicketResponse {
 }
 
 pub fn ticket_details(found: core::TicketDetails) -> wire::TicketDetailsResponse {
+    let names = found.names;
+    let name = |id: Uuid| names.get(&id).cloned();
     let update = |update: core::TicketUpdate| wire::TicketUpdateResponse {
         id: update.id,
         author_id: update.author_id,
-        administrator: update.administrator,
+        author_name: update.author_id.and_then(name),
+        help_desk: update.help_desk,
+        reassigned: update.assignee_id.is_some(),
+        assignee_id: update.assignee_id.flatten(),
+        assignee_name: update.assignee_id.flatten().and_then(name),
+        urgent: update.urgent,
         status: update.status.map(ticket_status),
         body: update.body,
         created_at: update.created_at,
     };
     wire::TicketDetailsResponse {
-        ticket: ticket(found.ticket),
+        ticket: ticket(found.ticket, &names),
         updates: found.updates.into_iter().map(update).collect(),
     }
 }
@@ -402,6 +514,7 @@ pub fn notification(notification: core::Notification) -> wire::NotificationRespo
             core::NotificationKind::VisitorRequest => wire::NotificationKind::VisitorRequest,
             core::NotificationKind::Ticket => wire::NotificationKind::Ticket,
             core::NotificationKind::Bill => wire::NotificationKind::Bill,
+            core::NotificationKind::BillReminder => wire::NotificationKind::BillReminder,
             core::NotificationKind::ReservationCancelled => {
                 wire::NotificationKind::ReservationCancelled
             }

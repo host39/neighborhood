@@ -247,7 +247,7 @@ impl CommunityService {
         })
     }
 
-    /// An administrator's post is an announcement unless they say otherwise. Everybody who did
+    /// A post of the committee is an announcement unless they say otherwise. Everybody who did
     /// not turn announcements off is told; about a neighbor's post, only those who follow them.
     pub async fn publish(
         &self,
@@ -257,9 +257,9 @@ impl CommunityService {
         announcement: Option<bool>,
     ) -> DomainResult<PostView> {
         self.residency.require_community(actor).await?;
-        let announcement = announcement.unwrap_or(actor.is_administrator());
+        let announcement = announcement.unwrap_or(actor.on_committee());
         if announcement {
-            actor.require_administrator()?;
+            actor.require_committee()?;
         }
         let now = self.clock.now();
         let post = Post::new(actor.user_id, announcement, title, body, now)?;
@@ -277,7 +277,7 @@ impl CommunityService {
         Ok(PostView { post, author_name })
     }
 
-    /// The author, or an administrator who moderates.
+    /// The author, or somebody on the committee who moderates.
     pub async fn delete_post(&self, actor: &Actor, id: Uuid) -> DomainResult<()> {
         self.residency.require_community(actor).await?;
         let post = self
@@ -286,7 +286,7 @@ impl CommunityService {
             .await?
             .ok_or_else(|| DomainError::not_found("Post", id.to_string()))?;
         if post.author_id != Some(actor.user_id) {
-            actor.require_administrator()?;
+            actor.require_committee()?;
         }
         self.community.delete_post(id).await
     }

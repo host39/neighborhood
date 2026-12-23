@@ -1,8 +1,8 @@
 use async_trait::async_trait;
 use jiff_sqlx::ToSqlx;
 use neighborhood_core::{
-    DomainResult, Notification, PaginatedResult, PaginationOptions, Ticket, TicketFilter,
-    TicketRepository, TicketStatus, TicketUpdate,
+    DomainResult, Notification, PaginatedResult, PaginationOptions, Ticket, TicketCategory,
+    TicketFilter, TicketRepository, TicketScope, TicketStatus, TicketUpdate,
 };
 use sqlx::Row;
 use sqlx::postgres::PgRow;
@@ -30,6 +30,9 @@ fn ticket(row: &PgRow) -> sqlx::Result<Ticket> {
         household_id: row.try_get("household_id")?,
         household_label: row.try_get("label")?,
         author_id: row.try_get("author_id")?,
+        assignee_id: row.try_get("assignee_id")?,
+        category: row.label("category", TicketCategory::parse)?,
+        urgent: row.try_get("urgent")?,
         title: row.try_get("title")?,
         body: row.try_get("body")?,
         status: row.label("status", TicketStatus::parse)?,
@@ -40,11 +43,14 @@ fn ticket(row: &PgRow) -> sqlx::Result<Ticket> {
 
 fn update(row: &PgRow) -> sqlx::Result<TicketUpdate> {
     let status: Option<&str> = row.try_get("status")?;
+    let reassigned: bool = row.try_get("reassigned")?;
     Ok(TicketUpdate {
         id: row.try_get("id")?,
         ticket_id: row.try_get("ticket_id")?,
         author_id: row.try_get("author_id")?,
-        administrator: row.try_get("administrator")?,
+        help_desk: row.try_get("help_desk")?,
+        assignee_id: reassigned.then(|| row.try_get("assignee_id")).transpose()?,
+        urgent: row.try_get("urgent")?,
         status: status
             .map(|status| TicketStatus::parse(status).ok_or_else(|| unreadable("status")))
             .transpose()?,
@@ -52,6 +58,11 @@ fn update(row: &PgRow) -> sqlx::Result<TicketUpdate> {
         created_at: row.time("created_at")?,
     })
 }
+
+/// `$1` is the person, `$2` whether tickets assigned to them count too.
+const LISTED: &str = "($1::uuid IS NULL OR author_id = $1 OR ($2 AND assignee_id = $1)) \
+     AND ($3::text IS NULL OR status = $3) AND ($4::text IS NULL OR category = $4) \
+     AND (NOT $5 OR status NOT IN ('resolved', 'closed'))";
 
 #[async_trait]
 impl TicketRepository for SqlxTicketRepository {
@@ -62,24 +73,35 @@ impl TicketRepository for SqlxTicketRepository {
     ) -> DomainResult<PaginatedResult<Ticket>> {
         let (limit, offset) = window(page);
         let status = filter.status.map(TicketStatus::as_str);
-        let rows = sqlx::query(
+        let category = filter.category.map(TicketCategory::as_str);
+        let (person, assigned) = match filter.scope {
+            TicketScope::Everybody => (None, false),
+            TicketScope::Author(id) => (Some(id), false),
+            TicketScope::Involved(id) => (Some(id), true),
+        };
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT tickets.*, label FROM tickets \
-             JOIN households ON households.id = household_id \
-             WHERE ($1::uuid IS NULL OR author_id = $1) AND ($2::text IS NULL OR status = $2) \
-             ORDER BY updated_at DESC, tickets.id LIMIT $3 OFFSET $4",
-        )
-        .bind(filter.author_id)
+             JOIN households ON households.id = household_id WHERE {LISTED} \
+             ORDER BY urgent AND status NOT IN ('resolved', 'closed') DESC, updated_at DESC, \
+               tickets.id LIMIT $6 OFFSET $7"
+        )))
+        .bind(person)
+        .bind(assigned)
         .bind(status)
+        .bind(category)
+        .bind(filter.unresolved)
         .bind(limit)
         .bind(offset)
         .try_map(|row| ticket(&row))
         .fetch_all(&self.pool);
-        let total = sqlx::query_scalar(
-            "SELECT count(*) FROM tickets \
-             WHERE ($1::uuid IS NULL OR author_id = $1) AND ($2::text IS NULL OR status = $2)",
-        )
-        .bind(filter.author_id)
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT count(*) FROM tickets WHERE {LISTED}"
+        )))
+        .bind(person)
+        .bind(assigned)
         .bind(status)
+        .bind(category)
+        .bind(filter.unresolved)
         .fetch_one(&self.pool);
         let (items, total) =
             tokio::try_join!(rows, total).map_err(internal("database.tickets.list.failed"))?;
@@ -126,16 +148,20 @@ impl TicketRepository for SqlxTicketRepository {
             let mut transaction = self.pool.begin().await?;
             sqlx::query(
                 "INSERT INTO tickets \
-                 (created_at, updated_at, id, household_id, author_id, title, body, status) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                 (created_at, updated_at, id, household_id, author_id, assignee_id, urgent, title, \
+                  body, category, status) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
             )
             .bind(ticket.created_at.to_sqlx())
             .bind(ticket.updated_at.to_sqlx())
             .bind(ticket.id)
             .bind(ticket.household_id)
             .bind(ticket.author_id)
+            .bind(ticket.assignee_id)
+            .bind(ticket.urgent)
             .bind(&ticket.title)
             .bind(&ticket.body)
+            .bind(ticket.category.as_str())
             .bind(ticket.status.as_str())
             .execute(&mut *transaction)
             .await?;
@@ -155,13 +181,18 @@ impl TicketRepository for SqlxTicketRepository {
         let save = async {
             let mut transaction = self.pool.begin().await?;
             let moved = sqlx::query(
-                "UPDATE tickets SET status = coalesce($3, status), updated_at = $4 \
+                "UPDATE tickets SET status = coalesce($3, status), updated_at = $4, \
+                   urgent = coalesce($5, urgent), \
+                   assignee_id = CASE WHEN $6 THEN $7 ELSE assignee_id END \
                  WHERE id = $1 AND status = $2",
             )
             .bind(update.ticket_id)
             .bind(expected.as_str())
             .bind(update.status.map(TicketStatus::as_str))
             .bind(update.created_at.to_sqlx())
+            .bind(update.urgent)
+            .bind(update.assignee_id.is_some())
+            .bind(update.assignee_id.flatten())
             .execute(&mut *transaction)
             .await?;
             if moved.rows_affected() == 0 {
@@ -169,14 +200,18 @@ impl TicketRepository for SqlxTicketRepository {
             }
             sqlx::query(
                 "INSERT INTO ticket_updates \
-                 (created_at, id, ticket_id, author_id, administrator, status, body) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                 (created_at, id, ticket_id, author_id, assignee_id, help_desk, reassigned, \
+                  urgent, status, body) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
             )
             .bind(update.created_at.to_sqlx())
             .bind(update.id)
             .bind(update.ticket_id)
             .bind(update.author_id)
-            .bind(update.administrator)
+            .bind(update.assignee_id.flatten())
+            .bind(update.help_desk)
+            .bind(update.assignee_id.is_some())
+            .bind(update.urgent)
             .bind(update.status.map(TicketStatus::as_str))
             .bind(&update.body)
             .execute(&mut *transaction)

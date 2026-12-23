@@ -11,6 +11,7 @@ mod households;
 mod notifications;
 mod push;
 pub(crate) mod shared;
+mod team;
 mod tickets;
 
 pub use crate::repositories::amenities::SqlxAmenityRepository;
@@ -20,4 +21,5 @@ pub use crate::repositories::gate::SqlxGateRepository;
 pub use crate::repositories::households::SqlxHouseholdRepository;
 pub use crate::repositories::notifications::SqlxNotificationRepository;
 pub use crate::repositories::push::SqlxPushRepository;
+pub use crate::repositories::team::SqlxTeamRepository;
 pub use crate::repositories::tickets::SqlxTicketRepository;

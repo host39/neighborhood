@@ -32,6 +32,21 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
         omitted_columns: &[],
     },
     TableDoc {
+        name: "duties",
+        summary: "Committee members and maintenance staff",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "billing_terms",
+        summary: "When bills are due and what being late costs",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "extra_charges",
+        summary: "What new bills have on top of the maintenance",
+        omitted_columns: &[],
+    },
+    TableDoc {
         name: "maintenance_rates",
         summary: "Price of a square foot by month",
         omitted_columns: &[],

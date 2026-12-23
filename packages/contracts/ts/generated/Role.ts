@@ -3,4 +3,4 @@
 /**
  * What the account may do.
  */
-export type Role = "administrator" | "gate" | "resident";
+export type Role = "administrator" | "gate" | "committee" | "maintenance" | "resident";

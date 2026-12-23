@@ -15,6 +15,9 @@ DROP TABLE
   amenity_slots,
   amenities,
   bills,
+  extra_charges,
+  billing_terms,
   maintenance_rates,
+  duties,
   household_members,
   households;

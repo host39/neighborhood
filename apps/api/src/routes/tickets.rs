@@ -3,9 +3,10 @@
 use axum::extract::State;
 use axum::http::StatusCode;
 use neighborhood_contracts::{
-    DetailsResponse, ListResponse, OpenTicketRequest, TicketDetailsResponse, TicketResponse,
-    TicketStatus, UpdateTicketRequest,
+    DetailsResponse, ListResponse, OpenTicketRequest, TicketCategory, TicketDetailsResponse,
+    TicketResponse, TicketStatus, UpdateTicketRequest,
 };
+use neighborhood_core::{NewTicket, TicketChange};
 use neighborhood_middleware::{HttpError, JsonBody, PathParams, QueryParams};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -29,9 +30,14 @@ pub fn router() -> OpenApiRouter<AppState> {
 #[into_params(parameter_in = Query)]
 pub struct TicketsFilter {
     status: Option<TicketStatus>,
+    category: Option<TicketCategory>,
+    /// Only tickets that still need somebody: neither resolved nor closed.
+    #[serde(default)]
+    unresolved: bool,
 }
 
-/// Administrators see every ticket, residents their own.
+/// The committee sees every ticket, maintenance staff those assigned to them, and residents their
+/// own.
 #[utoipa::path(
     get,
     path = "/tickets",
@@ -39,7 +45,7 @@ pub struct TicketsFilter {
     tag = "tickets",
     security(("bearerAuth" = [])),
     params(TicketsFilter, Page),
-    responses((status = OK, description = "Tickets, the last changed first", body = ListResponse<TicketResponse>), Failures)
+    responses((status = OK, description = "Tickets, urgent ones first and then the last changed", body = ListResponse<TicketResponse>), Failures)
 )]
 pub async fn list(
     State(state): State<AppState>,
@@ -48,11 +54,18 @@ pub async fn list(
     QueryParams(paging): QueryParams<Page>,
 ) -> Result<List<TicketResponse>, HttpError> {
     let status = filter.status.map(convert::to_ticket_status);
-    let found = state
+    let category = filter.category.map(convert::to_ticket_category);
+    let (found, names) = state
         .tickets
-        .list(&caller, status, paging.options()?)
+        .list(
+            &caller,
+            status,
+            category,
+            filter.unresolved,
+            paging.options()?,
+        )
         .await?;
-    Ok(page(found, convert::ticket))
+    Ok(page(found, |ticket| convert::ticket(ticket, &names)))
 }
 
 #[utoipa::path(
@@ -62,18 +75,25 @@ pub async fn list(
     tag = "tickets",
     security(("bearerAuth" = [])),
     request_body = OpenTicketRequest,
-    responses((status = CREATED, description = "The new ticket", body = DetailsResponse<TicketResponse>), Failures)
+    responses((status = CREATED, description = "The new ticket", body = DetailsResponse<TicketDetailsResponse>), Failures)
 )]
 pub async fn open(
     State(state): State<AppState>,
     Caller(caller): Caller,
     JsonBody(body): JsonBody<OpenTicketRequest>,
-) -> Result<(StatusCode, Details<TicketResponse>), HttpError> {
-    let ticket = state
-        .tickets
-        .open(&caller, body.household_id, &body.title, &body.body)
-        .await?;
-    Ok((StatusCode::CREATED, details(convert::ticket(ticket))))
+) -> Result<(StatusCode, Details<TicketDetailsResponse>), HttpError> {
+    let input = NewTicket {
+        household_id: body.household_id,
+        category: convert::to_ticket_category(body.category),
+        urgent: body.urgent,
+        title: body.title,
+        body: body.body,
+    };
+    let opened = state.tickets.open(&caller, &input).await?;
+    Ok((
+        StatusCode::CREATED,
+        details(convert::ticket_details(opened)),
+    ))
 }
 
 #[utoipa::path(
@@ -94,8 +114,9 @@ pub async fn get(
     Ok(details(convert::ticket_details(found)))
 }
 
-/// Administrators may set any status. The person who raised the ticket may close it, or open it
-/// again once it is resolved or closed.
+/// The committee may change everything, and whoever has the ticket everything but closing or
+/// assigning it. The person who raised it may close it, or open it again once it is resolved or
+/// closed.
 #[utoipa::path(
     post,
     path = "/tickets/{id}/updates",
@@ -112,11 +133,13 @@ pub async fn update(
     PathParams(id): PathParams<Uuid>,
     JsonBody(body): JsonBody<UpdateTicketRequest>,
 ) -> Result<(StatusCode, Details<TicketDetailsResponse>), HttpError> {
-    let status = body.status.map(convert::to_ticket_status);
-    let found = state
-        .tickets
-        .update(&caller, id, status, body.body.as_deref())
-        .await?;
+    let change = TicketChange {
+        status: body.status.map(convert::to_ticket_status),
+        urgent: body.urgent,
+        assignee_id: body.assignee_id,
+        body: body.body,
+    };
+    let found = state.tickets.update(&caller, id, &change).await?;
     Ok((StatusCode::CREATED, details(convert::ticket_details(found))))
 }
 
@@ -124,19 +147,33 @@ pub async fn update(
 mod tests {
     use axum::http::StatusCode;
     use neighborhood_database::DbPool;
-    use serde_json::json;
+    use serde_json::{Value, json};
+    use uuid::Uuid;
 
-    use crate::helpers::testing::{Community, id};
+    use crate::helpers::testing::{Community, Person, id};
+
+    fn lift(c: &Community) -> Value {
+        json!({
+            "householdId": c.a101,
+            "category": "lifts",
+            "urgent": false,
+            "title": "Lift",
+            "body": "It is stuck.",
+        })
+    }
+
+    async fn raise(c: &Community, person: &Person) -> Uuid {
+        let opened = c.post(person, "/api/tickets", lift(c)).await;
+        id(&opened.data(StatusCode::CREATED)["ticket"])
+    }
 
     #[sqlx::test(migrations = false)]
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_ticket_is_between_its_author_and_the_administrators(db: DbPool) {
         let c = Community::new(db).await;
-        let body = json!({ "householdId": c.a101, "title": "Lift", "body": "It is stuck." });
-        let ticket = c.post(&c.asha, "/api/tickets", body.clone()).await;
-        let uri = format!("/api/tickets/{}", id(&ticket.data(StatusCode::CREATED)));
+        let uri = format!("/api/tickets/{}", raise(&c, &c.asha).await);
         let updates = format!("{uri}/updates");
-        c.post(&c.ravi, "/api/tickets", body)
+        c.post(&c.ravi, "/api/tickets", lift(&c))
             .await
             .refused(StatusCode::NOT_FOUND, "ENTITY_NOT_FOUND");
 
@@ -161,7 +198,8 @@ mod tests {
         );
         assert_eq!(c.told(&c.asha).await, ["ticket"]);
         let seen = c.get(&c.asha, &uri).await.data(StatusCode::OK);
-        assert_eq!(seen["updates"][0]["administrator"], true);
+        assert_eq!(seen["updates"][0]["helpDesk"], true);
+        assert_eq!(seen["updates"][0]["authorName"], "admin");
         assert_eq!(seen["updates"][0]["body"], "Somebody is coming.");
         let open = c.get(&c.admin, "/api/tickets?status=open").await;
         assert!(open.items().is_empty());
@@ -171,12 +209,7 @@ mod tests {
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn residents_close_and_open_again_but_do_not_resolve(db: DbPool) {
         let c = Community::new(db).await;
-        let body = json!({ "householdId": c.a101, "title": "Lift", "body": "It is stuck." });
-        let ticket = c.post(&c.asha, "/api/tickets", body).await;
-        let updates = format!(
-            "/api/tickets/{}/updates",
-            id(&ticket.data(StatusCode::CREATED))
-        );
+        let updates = format!("/api/tickets/{}/updates", raise(&c, &c.asha).await);
         c.post(&c.asha, &updates, json!({ "status": "resolved" }))
             .await
             .refused(StatusCode::FORBIDDEN, "FORBIDDEN");
@@ -197,12 +230,7 @@ mod tests {
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn administrators_hear_of_new_and_reopened_tickets(db: DbPool) {
         let c = Community::new(db).await;
-        let open = async || {
-            let body = json!({ "householdId": c.a101, "title": "Lift", "body": "It is stuck." });
-            let ticket = c.post(&c.asha, "/api/tickets", body).await;
-            id(&ticket.data(StatusCode::CREATED))
-        };
-        let ticket = open().await;
+        let ticket = raise(&c, &c.asha).await;
         let told = c.get(&c.admin, "/api/notifications").await.items();
         assert_eq!(told[0]["kind"], "ticket");
         assert_eq!(told[0]["subjectId"], ticket.to_string());
@@ -224,7 +252,7 @@ mod tests {
 
         let settings = c.patch(&c.admin, "/api/settings", json!({ "tickets": false }));
         assert_eq!(settings.await.data(StatusCode::OK)["tickets"], false);
-        open().await;
+        raise(&c, &c.asha).await;
         assert_eq!(c.told(&c.admin).await.len(), 2);
     }
 
@@ -238,10 +266,7 @@ mod tests {
         c.patch(&c.admin, &account, json!({ "role": "administrator" }))
             .await
             .data(StatusCode::OK);
-        let body = json!({ "householdId": c.a101, "title": "Lift", "body": "It is stuck." });
-        c.post(&c.admin, "/api/tickets", body)
-            .await
-            .data(StatusCode::CREATED);
+        raise(&c, &c.admin).await;
         assert!(c.told(&c.admin).await.is_empty());
         let colleague = neighborhood_core::Actor {
             user_id: c.gate.id,
@@ -250,5 +275,62 @@ mod tests {
         let page = neighborhood_core::PaginationOptions::new(None, None).expect("a page");
         let told = c.state.notifications.list(&colleague, true, page).await;
         assert_eq!(told.expect("listed").total, 1);
+    }
+
+    #[sqlx::test(migrations = false)]
+    #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
+    async fn a_ticket_can_be_handed_to_maintenance_staff(db: DbPool) {
+        let c = Community::new(db).await;
+        let duty = format!("/api/team/{}", c.newcomer.id);
+        c.put(&c.admin, &duty, Some(json!({ "duty": "maintenance" })))
+            .await;
+        let other = raise(&c, &c.arun).await;
+        let ticket = raise(&c, &c.asha).await;
+        let uri = format!("/api/tickets/{ticket}");
+        let updates = format!("{uri}/updates");
+        assert!(c.get(&c.newcomer, "/api/tickets").await.items().is_empty());
+        c.get(&c.newcomer, &uri)
+            .await
+            .refused(StatusCode::NOT_FOUND, "ENTITY_NOT_FOUND");
+
+        for body in [json!({ "urgent": true }), json!({ "assigneeId": null })] {
+            let refused = c.post(&c.asha, &updates, body).await;
+            assert!(refused.status.is_client_error(), "{}", refused.body);
+        }
+        c.post(&c.admin, &updates, json!({ "assigneeId": c.arun.id }))
+            .await
+            .refused(StatusCode::BAD_REQUEST, "VALIDATION_ERROR");
+        let assign = json!({ "assigneeId": c.newcomer.id, "urgent": true });
+        let seen = c.post(&c.admin, &updates, assign).await;
+        let seen = seen.data(StatusCode::CREATED);
+        assert_eq!(seen["ticket"]["assigneeName"], "newcomer");
+        assert_eq!(seen["ticket"]["urgent"], true);
+        assert_eq!(seen["updates"][0]["reassigned"], true);
+        assert_eq!(c.told(&c.newcomer).await, ["ticket"]);
+        assert_eq!(c.told(&c.asha).await, ["ticket"]);
+        let all = c.get(&c.admin, "/api/tickets?category=lifts").await.items();
+        assert_eq!(id(&all[0]), ticket, "urgent ones come first");
+        assert_eq!(id(&all[1]), other);
+
+        c.post(&c.newcomer, &updates, json!({ "status": "closed" }))
+            .await
+            .refused(StatusCode::FORBIDDEN, "FORBIDDEN");
+        c.post(&c.asha, &updates, json!({ "body": "Hurry, please." }))
+            .await
+            .data(StatusCode::CREATED);
+        assert_eq!(c.told(&c.newcomer).await.len(), 2);
+        let done = json!({ "status": "resolved", "body": "It runs again." });
+        c.post(&c.newcomer, &updates, done)
+            .await
+            .data(StatusCode::CREATED);
+        let left = c.get(&c.newcomer, "/api/tickets?unresolved=true").await;
+        assert!(left.items().is_empty());
+
+        c.delete(&c.admin, &duty).await;
+        c.get(&c.newcomer, &uri)
+            .await
+            .refused(StatusCode::FORBIDDEN, "FORBIDDEN");
+        let seen = c.get(&c.asha, &uri).await.data(StatusCode::OK);
+        assert_eq!(seen["ticket"]["assigneeId"], json!(null));
     }
 }

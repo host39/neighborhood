@@ -18,7 +18,9 @@ pub use crate::domains::amenity::{
     ReservationDetails, ReservationFilter, ReserveOutcome, Slot, SlotDetails,
 };
 pub use crate::domains::billing::{
-    Bill, BillFilter, BillingRepository, BillingService, IssueSummary, Month, Rate,
+    Bill, BillFilter, BillLine, BillStatus, BillingRepository, BillingService, BillingSummary,
+    ChargeBasis, ExtraCharge, IssuePreview, IssueSummary, Month, Payment, PaymentMethod, Rate,
+    Standing, Terms,
 };
 pub use crate::domains::community::{
     CommunityRepository, CommunityService, ContactSettings, Conversation, Message, Neighbor,
@@ -39,9 +41,10 @@ pub use crate::domains::notification::{
 pub use crate::domains::push::{
     Delivery, PushAlert, PushRepository, PushSender, PushService, PushSubscription,
 };
+pub use crate::domains::team::{Duty, TeamRepository, TeamService};
 pub use crate::domains::ticket::{
-    Ticket, TicketDetails, TicketFilter, TicketRepository, TicketService, TicketStatus,
-    TicketUpdate,
+    NewTicket, Ticket, TicketCategory, TicketChange, TicketDetails, TicketFilter, TicketPart,
+    TicketRepository, TicketScope, TicketService, TicketStatus, TicketUpdate,
 };
 // Ports (interfaces implemented by adapters in other crates)
 pub use crate::ports::accounts::{Account, Accounts};

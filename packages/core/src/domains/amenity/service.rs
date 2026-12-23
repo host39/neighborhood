@@ -35,7 +35,7 @@ impl AmenityService {
         }
     }
 
-    /// Only administrators see archived amenities.
+    /// Only the committee sees archived amenities.
     pub async fn list(
         &self,
         actor: &Actor,
@@ -44,7 +44,7 @@ impl AmenityService {
     ) -> DomainResult<PaginatedResult<Amenity>> {
         self.residency.require_community(actor).await?;
         self.amenities
-            .list(archived && actor.is_administrator(), page)
+            .list(archived && actor.on_committee(), page)
             .await
     }
 
@@ -54,7 +54,7 @@ impl AmenityService {
         name: &str,
         description: Option<&str>,
     ) -> DomainResult<Amenity> {
-        actor.require_administrator()?;
+        actor.require_committee()?;
         let amenity = Amenity::new(name, description, self.clock.now())?;
         self.amenities.insert(&amenity).await?;
         Ok(amenity)
@@ -66,7 +66,7 @@ impl AmenityService {
         id: Uuid,
         change: AmenityChange,
     ) -> DomainResult<Amenity> {
-        actor.require_administrator()?;
+        actor.require_committee()?;
         let change = change.validate()?;
         self.amenities
             .update(id, &change, self.clock.now())
@@ -80,7 +80,7 @@ impl AmenityService {
         amenity_id: Uuid,
         slots: Vec<NewSlot>,
     ) -> DomainResult<Vec<Slot>> {
-        actor.require_administrator()?;
+        actor.require_committee()?;
         self.visible(actor, amenity_id).await?;
         let slots = Slot::publish(amenity_id, slots, self.clock.now())?;
         if !self.amenities.publish(amenity_id, &slots).await? {
@@ -115,7 +115,7 @@ impl AmenityService {
 
     /// Withdraws a slot that has not ended. The households that reserved it are told.
     pub async fn withdraw(&self, actor: &Actor, slot_id: Uuid) -> DomainResult<()> {
-        actor.require_administrator()?;
+        actor.require_committee()?;
         let now = self.clock.now();
         let slot = self.slot(slot_id).await?;
         if slot.ends_at <= now {
@@ -167,14 +167,14 @@ impl AmenityService {
         }
     }
 
-    /// Administrators see every reservation, residents those of their households.
+    /// The committee sees every reservation, residents those of their households.
     pub async fn reservations(
         &self,
         actor: &Actor,
         upcoming: bool,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<ReservationDetails>> {
-        let households = if actor.is_administrator() {
+        let households = if actor.on_committee() {
             None
         } else {
             self.residency.require_resident(actor).await?;
@@ -191,7 +191,7 @@ impl AmenityService {
     pub async fn cancel(&self, actor: &Actor, id: Uuid) -> DomainResult<()> {
         let missing = || DomainError::not_found("Reservation", id.to_string());
         let found = self.amenities.reservation(id).await?.ok_or_else(missing)?;
-        if !actor.is_administrator() {
+        if !actor.on_committee() {
             let homes = self.residency.homes(actor).await?;
             if !homes
                 .iter()
@@ -221,7 +221,7 @@ impl AmenityService {
         self.amenities
             .get(id)
             .await?
-            .filter(|amenity| amenity.archived_at.is_none() || actor.is_administrator())
+            .filter(|amenity| amenity.archived_at.is_none() || actor.on_committee())
             .ok_or_else(|| DomainError::not_found("Amenity", id.to_string()))
     }
 

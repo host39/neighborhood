@@ -5,11 +5,15 @@ export type TicketUpdateResponse = { id: string,
 /**
  * `null` once the account is deleted.
  */
-authorId: string | null, 
+authorId: string | null, authorName: string | null, 
 /**
- * Written by an administrator, rather than the person who raised the ticket.
+ * Written by the help desk, rather than the person who raised the ticket.
  */
-administrator: boolean, 
+helpDesk: boolean, 
+/**
+ * It was assigned to `assigneeId`, or to nobody.
+ */
+reassigned: boolean, assigneeId: string | null, assigneeName: string | null, urgent: boolean | null, 
 /**
  * The status it moved the ticket to.
  */

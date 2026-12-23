@@ -1,8 +1,11 @@
 use async_trait::async_trait;
 use jiff::Timestamp;
+use jiff::civil::Date;
 use uuid::Uuid;
 
-use crate::domains::billing::entities::{Bill, BillFilter, Month, Rate};
+use crate::domains::billing::entities::{
+    Bill, BillFilter, BillingSummary, ExtraCharge, Month, Payment, Rate, Terms,
+};
 use crate::domains::household::Household;
 use crate::domains::notification::Notification;
 use crate::shared::errors::DomainResult;
@@ -18,6 +21,20 @@ pub trait BillingRepository: Send + Sync {
 
     /// Sets or replaces the rate that starts in its month.
     async fn save_rate(&self, rate: &Rate) -> DomainResult<()>;
+
+    async fn terms(&self) -> DomainResult<Terms>;
+
+    async fn save_terms(&self, terms: &Terms) -> DomainResult<()>;
+
+    /// In the order they were added.
+    async fn charges(&self) -> DomainResult<Vec<ExtraCharge>>;
+
+    async fn insert_charge(&self, charge: &ExtraCharge) -> DomainResult<()>;
+
+    /// `false` when it does not exist.
+    async fn update_charge(&self, charge: &ExtraCharge) -> DomainResult<bool>;
+
+    async fn delete_charge(&self, id: Uuid) -> DomainResult<()>;
 
     /// Households in use without a standing bill for `month`, each with its members.
     async fn unbilled(&self, month: Month) -> DomainResult<Vec<(Household, Vec<Uuid>)>>;
@@ -39,6 +56,33 @@ pub trait BillingRepository: Send + Sync {
 
     async fn get(&self, id: Uuid) -> DomainResult<Option<Bill>>;
 
-    /// `false` when the bill is void already.
+    /// `overdue_on` is today. Only bills in `currency` are counted.
+    async fn summary(
+        &self,
+        month: Month,
+        currency: &str,
+        overdue_on: Date,
+    ) -> DomainResult<BillingSummary>;
+
+    /// `false` when the bill is paid or void already.
+    async fn pay(&self, id: Uuid, payment: &Payment) -> DomainResult<bool>;
+
+    /// Takes a payment back that was noted down by mistake. `false` when there is none.
+    async fn unpay(&self, id: Uuid) -> DomainResult<bool>;
+
+    /// Reminds the members of an unpaid bill's household, unless they were since `since`.
+    /// `false` when nobody was told.
+    async fn remind(&self, id: Uuid, since: Timestamp, now: Timestamp) -> DomainResult<bool>;
+
+    /// Reminds the households of unpaid bills that are due within the days of the terms and that
+    /// were issued before `issued_before`, each bill once. Returns how many bills that were.
+    async fn remind_due(
+        &self,
+        today: Date,
+        issued_before: Timestamp,
+        now: Timestamp,
+    ) -> DomainResult<u64>;
+
+    /// `false` when the bill is paid or void already.
     async fn void(&self, id: Uuid, reason: &str, now: Timestamp) -> DomainResult<bool>;
 }

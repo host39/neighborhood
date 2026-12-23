@@ -36,9 +36,9 @@ impl Residency {
         Ok(())
     }
 
-    /// Residents, and administrators wherever they live.
+    /// Residents, and the committee wherever they live.
     pub async fn require_community(&self, actor: &Actor) -> DomainResult<()> {
-        if actor.is_administrator() {
+        if actor.on_committee() {
             return Ok(());
         }
         self.require_resident(actor).await

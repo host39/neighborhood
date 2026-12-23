@@ -12,11 +12,13 @@ pub enum NotificationKind {
     Post,
     /// Somebody waits at the gate.
     VisitorRequest,
-    /// An administrator answered or moved the person's ticket, or, for an administrator, a
-    /// resident opened one or opened it again.
+    /// The help desk answered or moved the person's ticket. For the help desk, a resident opened
+    /// one or opened it again, or one was assigned to them.
     Ticket,
     /// A maintenance bill was issued.
     Bill,
+    /// A bill is still unpaid.
+    BillReminder,
     /// An administrator withdrew a slot the household had reserved.
     ReservationCancelled,
 }
@@ -27,6 +29,7 @@ labels!(NotificationKind {
     VisitorRequest => "visitor_request",
     Ticket => "ticket",
     Bill => "bill",
+    BillReminder => "bill_reminder",
     ReservationCancelled => "reservation_cancelled",
 });
 

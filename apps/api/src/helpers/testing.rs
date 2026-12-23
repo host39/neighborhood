@@ -56,17 +56,21 @@ pub fn config() -> AppConfig {
     }
 }
 
-/// The app with rsauth on fakes and a database it only reaches when a route needs it.
-pub async fn app_with(config: AppConfig) -> Router {
-    let db = neighborhood_database::create_pool(&config.db);
-    let identity = identity().await;
-    let state = wire(
-        db,
-        &identity,
+/// Every service, on a database that is only reached when it is asked for something.
+pub fn offline(config: &AppConfig, identity: &Identity) -> AppState {
+    wire(
+        neighborhood_database::create_pool(&config.db),
+        identity,
         Arc::new(SystemClock),
         config.gate.clone(),
         None,
-    );
+    )
+}
+
+/// The app with rsauth on fakes and a database it only reaches when a route needs it.
+pub async fn app_with(config: AppConfig) -> Router {
+    let identity = identity().await;
+    let state = offline(&config, &identity);
     create_app(AppDependencies {
         config,
         state,
