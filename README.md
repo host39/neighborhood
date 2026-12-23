@@ -124,6 +124,7 @@ See [docs/env.md](./docs/env.md) for the full reference. `make setup` copies `ap
 - **Encrypted messages**: [docs/adr/008-encrypted-messages.md](./docs/adr/008-encrypted-messages.md)
 - **Web app rather than Tauri**: [docs/adr/009-web-app-on-every-device.md](./docs/adr/009-web-app-on-every-device.md)
 - **Environment variables**: [docs/env.md](./docs/env.md)
+- **Data on the server**: [docs/server-data.md](./docs/server-data.md) (every stored field, and what encryption covers)
 - **OpenAPI / Swagger**: [docs/openapi.md](./docs/openapi.md)
 - [Deploy the API container](./docs/deployment-container.md) with PostgreSQL and a reverse proxy for TLS
 - [Agent instructions](./CLAUDE.md) for local commands, hooks, path rules and the shared DotMCP working agreement
