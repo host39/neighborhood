@@ -11,11 +11,11 @@
 
 </div>
 
-Neighborhood is a simple, self-hosted app for running a residential community, as an open-source alternative to MyGate. It serves three roles: the administrator who runs the community, residents, and the staff at the gate. It aims to cover a small, reliable set of workflows rather than match MyGate feature for feature:
+Neighborhood is a simple, self-hosted app for running a residential community, as an open-source alternative to MyGate. It serves the administrators and the committee who run the community, residents, and the staff at the gate and for repairs. It aims to cover a small, reliable set of workflows rather than match MyGate feature for feature:
 
-- **Households and billing**: monthly maintenance bills based on floor area.
+- **Households and billing**: monthly maintenance bills based on floor area, with extra charges, due dates, reminders and payments marked by hand.
 - **Amenities**: a catalog of shared spaces and reservations.
-- **Help desk**: tickets that residents raise with the administrator.
+- **Help desk**: tickets that residents raise with the committee, assigned to whoever repairs it.
 - **Gate**: guest, delivery and recurring passes, and resident approval for unplanned visitors.
 - **Community**: a neighbor directory where residents choose who can contact them, end-to-end encrypted messages, posts, and quiet notification settings.
 

@@ -28,7 +28,7 @@ function comingDays(): Date[] {
 }
 
 export const AmenityDetails: FC<{ amenity: AmenityResponse }> = ({ amenity }) => {
-  const { homes, isAdministrator } = useSession();
+  const { homes, isOnCommittee } = useSession();
   const [days] = useState(comingDays);
   const [chosen, setChosen] = useState<string>();
   const [householdId, setHouseholdId] = useState(homes[0]?.id);
@@ -54,7 +54,7 @@ export const AmenityDetails: FC<{ amenity: AmenityResponse }> = ({ amenity }) =>
           <p className="mt-1 break-words whitespace-pre-wrap text-muted">{amenity.description}</p>
         )}
       </div>
-      {isAdministrator && (
+      {isOnCommittee && (
         <div className="flex flex-wrap gap-2">
           {!amenity.archivedAt && <Button onClick={() => setDialog("slots")}>Add Slots</Button>}
           <Button variant="secondary" onClick={() => setDialog("edit")}>

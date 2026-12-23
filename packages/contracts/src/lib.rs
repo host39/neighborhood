@@ -17,6 +17,7 @@ pub mod health;
 pub mod households;
 pub mod notifications;
 pub mod push;
+pub mod team;
 pub mod tickets;
 
 pub use crate::amenities::{
@@ -24,8 +25,10 @@ pub use crate::amenities::{
     ReserveSlotRequest, SlotInput, SlotResponse, UpdateAmenityRequest,
 };
 pub use crate::billing::{
-    BillResponse, IssueBillsRequest, IssueBillsResponse, RateResponse, SetRateRequest,
-    VoidBillRequest,
+    BillLineResponse, BillResponse, BillStanding, BillStatus, BillingSummaryResponse, BillingTerms,
+    BillsPreviewResponse, ChargeBasis, ExtraChargeRequest, ExtraChargeResponse, IssueBillsRequest,
+    IssueBillsResponse, PaymentMethod, PaymentResponse, RateResponse, RecordPaymentRequest,
+    SetRateRequest, VoidBillRequest,
 };
 pub use crate::community::{
     ContactSettingsResponse, ConversationResponse, CreatePostRequest, MessageResponse,
@@ -47,7 +50,8 @@ pub use crate::notifications::{
     LiveEvent, NotificationKind, NotificationResponse, ReadNotificationsRequest,
 };
 pub use crate::push::{PushSettingsResponse, SubscribePushRequest, UnsubscribePushRequest};
+pub use crate::team::{AssignDutyRequest, Duty, TeamMemberResponse};
 pub use crate::tickets::{
-    OpenTicketRequest, TicketDetailsResponse, TicketResponse, TicketStatus, TicketUpdateResponse,
-    UpdateTicketRequest,
+    OpenTicketRequest, TicketCategory, TicketDetailsResponse, TicketResponse, TicketStatus,
+    TicketUpdateResponse, UpdateTicketRequest,
 };

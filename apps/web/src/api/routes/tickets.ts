@@ -2,6 +2,7 @@ import {
   detailsResponseSchema,
   listResponseSchema,
   type OpenTicketRequest,
+  type TicketCategory,
   type TicketDetailsResponse,
   type TicketResponse,
   type TicketStatus,
@@ -13,17 +14,30 @@ import { apiFetch, apiPages, type Page } from "@web/api/client";
 import API from "@web/api/endpoints";
 
 const tickets = listResponseSchema(ticketResponseSchema);
-const ticket = detailsResponseSchema(ticketResponseSchema);
 const details = detailsResponseSchema(ticketDetailsResponseSchema);
 
-/** Administrators see every ticket, residents their own. */
+type TicketsFilter = {
+  /** `unresolved` is every ticket that still needs somebody. */
+  status?: TicketStatus | "unresolved";
+  category?: TicketCategory;
+};
+
+/** The committee sees every ticket, maintenance staff those they have, residents their own. */
 export function fetchTickets(
-  status: TicketStatus | undefined,
+  { status, category }: TicketsFilter,
   wanted: number,
   signal?: AbortSignal
 ): Promise<Page<TicketResponse>> {
-  const query = status ? `?status=${status}` : "";
-  return apiPages(`${API.tickets}${query}`, tickets, wanted, signal);
+  const query = new URLSearchParams();
+  if (status === "unresolved") {
+    query.set("unresolved", "true");
+  } else if (status) {
+    query.set("status", status);
+  }
+  if (category) {
+    query.set("category", category);
+  }
+  return apiPages(`${API.tickets}?${query}`, tickets, wanted, signal);
 }
 
 export async function fetchTicket(id: string): Promise<TicketDetailsResponse> {
@@ -31,7 +45,7 @@ export async function fetchTicket(id: string): Promise<TicketDetailsResponse> {
 }
 
 export async function openTicket(body: OpenTicketRequest): Promise<TicketResponse> {
-  return (await apiFetch(API.tickets, ticket, { method: "POST", body })).data;
+  return (await apiFetch(API.tickets, details, { method: "POST", body })).data.ticket;
 }
 
 export async function updateTicket(id: string, body: UpdateTicketRequest): Promise<void> {

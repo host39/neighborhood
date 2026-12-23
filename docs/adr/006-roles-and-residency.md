@@ -11,6 +11,9 @@ Three kinds of people use the app. Gate staff must check visitors without readin
 ## Decision
 
 - **Roles are separate jobs.** `administrator` runs the community, `manager` is gate staff, and `user` is a resident. A role does not contain the others: gate staff cannot do what residents do. Administrators may also work at the gate.
+- **Duties add to an ordinary account.** rsauth has no fourth role, so the table `duties` says who is on the committee and who is maintenance staff. Only administrators change it, and an administrator or somebody at the gate cannot have a duty. The guard's role is read first, so a duty never makes up for a role that rsauth took away.
+- **The committee runs the community without the money and the accounts.** It manages amenities, announcements, posts and the help desk, and reads the bills. Only administrators set rates, issue bills, mark them as paid, and manage households and accounts.
+- **Maintenance staff see the tickets they have**, and nothing else unless they live here too. They cannot close, hand over or rank a ticket.
 - **A resident is an account in a household.** The role alone opens nothing. An administrator adds the account to one or more households, and only then do bills, amenities, neighbors and the rest answer. A new sign-up and somebody who moved out are in the same position.
 - **Rights follow the stay.** Residents see no visitors from before they moved in. A pass stops working when the person who made it leaves the household or their account is disabled, and when the household is archived, so it never lets anybody in to the next residents.
 - **Only residents answer for a visitor.** Neither gate staff nor an administrator can approve a request in a household's name.
@@ -33,5 +36,5 @@ Three kinds of people use the app. Gate staff must check visitors without readin
 
 | Alternative | Why rejected |
 | --- | --- |
-| A role table of our own | A second source of truth next to rsauth's role, which its guard and administration already use |
+| A role table of our own that replaces rsauth's role | A second source of truth next to rsauth's role, which its guard and administration already use |
 | A resident role with approval, but no household | Every right here belongs to a household, so the role would say nothing by itself |

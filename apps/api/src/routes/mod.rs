@@ -16,6 +16,7 @@ pub mod households;
 pub mod input;
 pub mod notifications;
 pub mod push;
+pub mod team;
 pub mod tickets;
 
 use neighborhood_contracts::ErrorResponse;
@@ -35,7 +36,8 @@ use crate::helpers::auth::Identity;
     tags(
         (name = "health", description = "Liveness and readiness checks"),
         (name = "households", description = "The caller, households and who lives in them"),
-        (name = "billing", description = "Maintenance rates and bills"),
+        (name = "team", description = "Committee members and maintenance staff"),
+        (name = "billing", description = "Maintenance rates, bills and payments"),
         (name = "amenities", description = "Amenities, their slots, and reservations"),
         (name = "tickets", description = "The help desk"),
         (name = "gate", description = "Passes, visitors and visits"),
@@ -58,6 +60,7 @@ pub fn router(identity: &Identity) -> OpenApiRouter<AppState> {
 fn api() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(households::router())
+        .merge(team::router())
         .merge(billing::router())
         .merge(amenities::router())
         .merge(tickets::router())

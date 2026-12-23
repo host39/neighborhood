@@ -1,7 +1,7 @@
 import type { TicketResponse } from "@neighborhood/contracts";
 import { Pill } from "@web/components/Lists/Pill";
 import { Row } from "@web/components/Lists/Row";
-import { STATUSES } from "@web/components/Tickets/status";
+import { CATEGORIES, isFinished, STATUSES } from "@web/components/Tickets/status";
 import { formatMoment } from "@web/format";
 import path from "@web/routes/path";
 import type { FC } from "react";
@@ -15,7 +15,12 @@ export const TicketRow: FC<{ ticket: TicketResponse; isSelected?: boolean }> = (
     to={generatePath(path.ticket, { id: ticket.id })}
     isSelected={isSelected}
     title={ticket.title}
-    detail={`${ticket.householdLabel}, ${formatMoment(ticket.updatedAt)}`}
-    end={<Pill tone={STATUSES[ticket.status].tone}>{STATUSES[ticket.status].label}</Pill>}
+    detail={`${ticket.householdLabel}, ${CATEGORIES[ticket.category]}, ${formatMoment(ticket.updatedAt)}`}
+    end={
+      <>
+        {ticket.urgent && !isFinished(ticket.status) && <Pill tone="bad">Urgent</Pill>}
+        <Pill tone={STATUSES[ticket.status].tone}>{STATUSES[ticket.status].label}</Pill>
+      </>
+    }
   />
 );

@@ -4,10 +4,17 @@
 // validates them.
 
 import type { AmenityResponse } from "@contracts/generated/AmenityResponse";
+import type { BillingSummaryResponse } from "@contracts/generated/BillingSummaryResponse";
+import type { BillingTerms } from "@contracts/generated/BillingTerms";
+import type { BillLineResponse } from "@contracts/generated/BillLineResponse";
 import type { BillResponse } from "@contracts/generated/BillResponse";
+import type { BillStatus } from "@contracts/generated/BillStatus";
+import type { BillsPreviewResponse } from "@contracts/generated/BillsPreviewResponse";
+import type { ChargeBasis } from "@contracts/generated/ChargeBasis";
 import type { ContactSettingsResponse } from "@contracts/generated/ContactSettingsResponse";
 import type { ConversationResponse } from "@contracts/generated/ConversationResponse";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
+import type { ExtraChargeResponse } from "@contracts/generated/ExtraChargeResponse";
 import type { GatePassResponse } from "@contracts/generated/GatePassResponse";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { HomeResponse } from "@contracts/generated/HomeResponse";
@@ -25,6 +32,8 @@ import type { NotificationResponse } from "@contracts/generated/NotificationResp
 import type { PassCheckResponse } from "@contracts/generated/PassCheckResponse";
 import type { PassRefusal } from "@contracts/generated/PassRefusal";
 import type { PassResponse } from "@contracts/generated/PassResponse";
+import type { PaymentMethod } from "@contracts/generated/PaymentMethod";
+import type { PaymentResponse } from "@contracts/generated/PaymentResponse";
 import type { PostResponse } from "@contracts/generated/PostResponse";
 import type { PushSettingsResponse } from "@contracts/generated/PushSettingsResponse";
 import type { RateResponse } from "@contracts/generated/RateResponse";
@@ -33,6 +42,8 @@ import type { ReservationResponse } from "@contracts/generated/ReservationRespon
 import type { Role } from "@contracts/generated/Role";
 import type { RootResponse } from "@contracts/generated/RootResponse";
 import type { SlotResponse } from "@contracts/generated/SlotResponse";
+import type { TeamMemberResponse } from "@contracts/generated/TeamMemberResponse";
+import type { TicketCategory } from "@contracts/generated/TicketCategory";
 import type { TicketDetailsResponse } from "@contracts/generated/TicketDetailsResponse";
 import type { TicketResponse } from "@contracts/generated/TicketResponse";
 import type { TicketStatus } from "@contracts/generated/TicketStatus";
@@ -46,7 +57,15 @@ import type { WeeklyHours } from "@contracts/generated/WeeklyHours";
 import { z } from "zod";
 
 export type { AmenityResponse } from "@contracts/generated/AmenityResponse";
+export type { AssignDutyRequest } from "@contracts/generated/AssignDutyRequest";
+export type { BillingSummaryResponse } from "@contracts/generated/BillingSummaryResponse";
+export type { BillingTerms } from "@contracts/generated/BillingTerms";
+export type { BillLineResponse } from "@contracts/generated/BillLineResponse";
 export type { BillResponse } from "@contracts/generated/BillResponse";
+export type { BillStanding } from "@contracts/generated/BillStanding";
+export type { BillStatus } from "@contracts/generated/BillStatus";
+export type { BillsPreviewResponse } from "@contracts/generated/BillsPreviewResponse";
+export type { ChargeBasis } from "@contracts/generated/ChargeBasis";
 export type { ContactSettingsResponse } from "@contracts/generated/ContactSettingsResponse";
 export type { ConversationResponse } from "@contracts/generated/ConversationResponse";
 export type { CreateAmenityRequest } from "@contracts/generated/CreateAmenityRequest";
@@ -56,7 +75,10 @@ export type { CreatePostRequest } from "@contracts/generated/CreatePostRequest";
 export type { CreateVisitorRequest } from "@contracts/generated/CreateVisitorRequest";
 export type { DecideVisitorRequest } from "@contracts/generated/DecideVisitorRequest";
 export type { DetailsResponse } from "@contracts/generated/DetailsResponse";
+export type { Duty } from "@contracts/generated/Duty";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
+export type { ExtraChargeRequest } from "@contracts/generated/ExtraChargeRequest";
+export type { ExtraChargeResponse } from "@contracts/generated/ExtraChargeResponse";
 export type { GatePassResponse } from "@contracts/generated/GatePassResponse";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
 export type { HomeResponse } from "@contracts/generated/HomeResponse";
@@ -78,12 +100,15 @@ export type { PassCheckResponse } from "@contracts/generated/PassCheckResponse";
 export type { PassCodeRequest } from "@contracts/generated/PassCodeRequest";
 export type { PassRefusal } from "@contracts/generated/PassRefusal";
 export type { PassResponse } from "@contracts/generated/PassResponse";
+export type { PaymentMethod } from "@contracts/generated/PaymentMethod";
+export type { PaymentResponse } from "@contracts/generated/PaymentResponse";
 export type { PostResponse } from "@contracts/generated/PostResponse";
 export type { PublishSlotsRequest } from "@contracts/generated/PublishSlotsRequest";
 export type { PushSettingsResponse } from "@contracts/generated/PushSettingsResponse";
 export type { RateResponse } from "@contracts/generated/RateResponse";
 export type { ReadNotificationsRequest } from "@contracts/generated/ReadNotificationsRequest";
 export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
+export type { RecordPaymentRequest } from "@contracts/generated/RecordPaymentRequest";
 export type { ReservationResponse } from "@contracts/generated/ReservationResponse";
 export type { ReserveSlotRequest } from "@contracts/generated/ReserveSlotRequest";
 export type { Role } from "@contracts/generated/Role";
@@ -93,6 +118,8 @@ export type { SetRateRequest } from "@contracts/generated/SetRateRequest";
 export type { SlotInput } from "@contracts/generated/SlotInput";
 export type { SlotResponse } from "@contracts/generated/SlotResponse";
 export type { SubscribePushRequest } from "@contracts/generated/SubscribePushRequest";
+export type { TeamMemberResponse } from "@contracts/generated/TeamMemberResponse";
+export type { TicketCategory } from "@contracts/generated/TicketCategory";
 export type { TicketDetailsResponse } from "@contracts/generated/TicketDetailsResponse";
 export type { TicketResponse } from "@contracts/generated/TicketResponse";
 export type { TicketStatus } from "@contracts/generated/TicketStatus";
@@ -114,6 +141,12 @@ export const REQUEST_ID_HEADER = "X-Request-Id";
 
 /** A moment in UTC, for example `2026-12-21T04:00:00Z`. */
 const timestamp = z.iso.datetime();
+
+/** A day in the community, for example `2026-12-21`. */
+const day = z.iso.date();
+
+/** Money in the smallest unit of its currency. */
+const minorUnits = z.number().int().nonnegative();
 
 export const rootResponseSchema = z.object({
   status: z.string(),
@@ -149,14 +182,48 @@ export function detailsResponseSchema<T extends z.ZodType>(data: T) {
   return z.object({ data });
 }
 
-export const roleSchema = z.enum(["administrator", "gate", "resident"]) satisfies z.ZodType<Role>;
+export const roleSchema = z.enum([
+  "administrator",
+  "gate",
+  "resident",
+  "committee",
+  "maintenance",
+]) satisfies z.ZodType<Role>;
 
 export const ticketStatusSchema = z.enum([
   "open",
   "in_progress",
+  "waiting",
   "resolved",
   "closed",
 ]) satisfies z.ZodType<TicketStatus>;
+
+export const ticketCategorySchema = z.enum([
+  "plumbing",
+  "electrical",
+  "lifts",
+  "amenities",
+  "cleaning",
+  "security",
+  "other",
+]) satisfies z.ZodType<TicketCategory>;
+
+export const billStatusSchema = z.enum([
+  "due",
+  "overdue",
+  "paid",
+  "void",
+]) satisfies z.ZodType<BillStatus>;
+
+export const paymentMethodSchema = z.enum([
+  "upi",
+  "bank",
+  "cash",
+  "cheque",
+  "other",
+]) satisfies z.ZodType<PaymentMethod>;
+
+export const chargeBasisSchema = z.enum(["home", "area"]) satisfies z.ZodType<ChargeBasis>;
 
 export const visitorKindSchema = z.enum([
   "guest",
@@ -198,6 +265,7 @@ export const notificationKindSchema = z.enum([
   "visitor_request",
   "ticket",
   "bill",
+  "bill_reminder",
   "reservation_cancelled",
 ]) satisfies z.ZodType<NotificationKind>;
 
@@ -244,6 +312,18 @@ export const rateResponseSchema = z.object({
   currency: z.string(),
 }) satisfies z.ZodType<RateResponse>;
 
+export const billLineResponseSchema = z.object({
+  name: z.string(),
+  amount: minorUnits,
+}) satisfies z.ZodType<BillLineResponse>;
+
+export const paymentResponseSchema = z.object({
+  paidOn: day,
+  method: paymentMethodSchema,
+  lateFee: minorUnits,
+  recordedAt: timestamp,
+}) satisfies z.ZodType<PaymentResponse>;
+
 export const billResponseSchema = z.object({
   id: z.uuid(),
   householdId: z.uuid(),
@@ -252,8 +332,15 @@ export const billResponseSchema = z.object({
   area: z.number().int().nonnegative(),
   price: z.number().int().nonnegative(),
   currency: z.string(),
-  amount: z.number().int().nonnegative(),
+  charges: z.array(billLineResponseSchema),
+  amount: minorUnits,
+  dueOn: day,
+  lateFee: minorUnits,
+  status: billStatusSchema,
+  owed: minorUnits,
   issuedAt: timestamp,
+  remindedAt: timestamp.nullable(),
+  payment: paymentResponseSchema.nullable(),
   voidedAt: timestamp.nullable(),
   voidReason: z.string().nullable(),
 }) satisfies z.ZodType<BillResponse>;
@@ -262,6 +349,42 @@ export const issueBillsResponseSchema = z.object({
   issued: z.number().int().nonnegative(),
   amount: z.number().int().nonnegative(),
 }) satisfies z.ZodType<IssueBillsResponse>;
+
+export const billsPreviewResponseSchema = z.object({
+  homes: z.number().int().nonnegative(),
+  amount: minorUnits,
+  smallest: minorUnits,
+  largest: minorUnits,
+  currency: z.string(),
+  dueOn: day,
+}) satisfies z.ZodType<BillsPreviewResponse>;
+
+export const billingTermsSchema = z.object({
+  dueDay: z.number().int().nonnegative(),
+  lateFee: minorUnits,
+  reminderDays: z.number().int().nonnegative(),
+}) satisfies z.ZodType<BillingTerms>;
+
+export const extraChargeResponseSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  basis: chargeBasisSchema,
+  price: minorUnits,
+}) satisfies z.ZodType<ExtraChargeResponse>;
+
+export const billingSummaryResponseSchema = z.object({
+  currency: z.string(),
+  billed: minorUnits,
+  collected: minorUnits,
+  overdueHomes: z.number().int().nonnegative(),
+  overdueAmount: minorUnits,
+}) satisfies z.ZodType<BillingSummaryResponse>;
+
+export const teamMemberResponseSchema = z.object({
+  userId: z.uuid(),
+  name: z.string(),
+  role: roleSchema,
+}) satisfies z.ZodType<TeamMemberResponse>;
 
 export const amenityResponseSchema = z.object({
   id: z.uuid(),
@@ -299,6 +422,11 @@ export const ticketResponseSchema = z.object({
   householdId: z.uuid(),
   householdLabel: z.string(),
   authorId: z.uuid(),
+  authorName: z.string().nullable(),
+  assigneeId: z.uuid().nullable(),
+  assigneeName: z.string().nullable(),
+  category: ticketCategorySchema,
+  urgent: z.boolean(),
   title: z.string(),
   body: z.string(),
   status: ticketStatusSchema,
@@ -309,7 +437,12 @@ export const ticketResponseSchema = z.object({
 export const ticketUpdateResponseSchema = z.object({
   id: z.uuid(),
   authorId: z.uuid().nullable(),
-  administrator: z.boolean(),
+  authorName: z.string().nullable(),
+  helpDesk: z.boolean(),
+  reassigned: z.boolean(),
+  assigneeId: z.uuid().nullable(),
+  assigneeName: z.string().nullable(),
+  urgent: z.boolean().nullable(),
   status: ticketStatusSchema.nullable(),
   body: z.string().nullable(),
   createdAt: timestamp,

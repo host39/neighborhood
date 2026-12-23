@@ -4,4 +4,8 @@ export type IssueBillsRequest = {
 /**
  * `YYYY-MM`.
  */
-month: string, };
+month: string, 
+/**
+ * Left out, the terms decide.
+ */
+dueOn?: string, };

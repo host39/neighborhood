@@ -2,6 +2,7 @@ import { AppShell } from "@web/components/Shell/AppShell";
 import AccountsPage from "@web/routes/accounts/page";
 import AmenitiesPage from "@web/routes/amenities/page";
 import BillsPage from "@web/routes/bills/page";
+import BillingSettingsPage from "@web/routes/bills/settings/page";
 import CheckPage from "@web/routes/check/page";
 import DirectoryPage from "@web/routes/directory/page";
 import GatePage from "@web/routes/gate/page";
@@ -20,7 +21,7 @@ import { Route, Routes } from "react-router-dom";
 
 /** The pages of each role. The others do not exist for it, and the server refuses them too. */
 export function AppRouter() {
-  const { isAdministrator, isGate, isResident } = useSession();
+  const { isAdministrator, isOnCommittee, isGate, isResident } = useSession();
   return (
     <AppShell>
       <Routes>
@@ -38,18 +39,23 @@ export function AppRouter() {
           <>
             <Route path={path.households} element={<HouseholdsPage />} />
             <Route path={path.household} element={<HouseholdsPage />} />
+            <Route path={path.billingSettings} element={<BillingSettingsPage />} />
             <Route path={path.accounts} element={<AccountsPage />} />
           </>
         )}
         {isResident && <Route path={path.passes} element={<PassesPage />} />}
         {!isGate && (
           <>
+            <Route path={path.help} element={<HelpPage />} />
+            <Route path={path.ticket} element={<HelpPage />} />
+          </>
+        )}
+        {(isResident || isOnCommittee) && (
+          <>
             <Route path={path.bills} element={<BillsPage />} />
             <Route path={path.bill} element={<BillsPage />} />
             <Route path={path.amenities} element={<AmenitiesPage />} />
             <Route path={path.amenity} element={<AmenitiesPage />} />
-            <Route path={path.help} element={<HelpPage />} />
-            <Route path={path.ticket} element={<HelpPage />} />
             <Route path={path.directory} element={<DirectoryPage />} />
             <Route path={path.neighbor} element={<DirectoryPage />} />
             <Route path={path.posts} element={<PostsPage />} />

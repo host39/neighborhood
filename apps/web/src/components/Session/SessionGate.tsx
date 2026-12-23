@@ -116,6 +116,8 @@ const SignedIn: FC<{ children: ReactNode }> = ({ children }) => {
       user: changed ?? data.user,
       homes: households,
       isAdministrator: role === "administrator",
+      isOnCommittee: role === "administrator" || role === "committee",
+      isMaintenance: role === "maintenance",
       isGate: role === "gate",
       isResident: households.length > 0,
       setUser,
@@ -155,7 +157,8 @@ const SignedIn: FC<{ children: ReactNode }> = ({ children }) => {
       </Waiting>
     );
   }
-  if (!session.isResident && !session.isAdministrator && !session.isGate) {
+  const { isResident: livesHere, isOnCommittee, isMaintenance, isGate } = session;
+  if (!livesHere && !isOnCommittee && !isMaintenance && !isGate) {
     return (
       <Waiting title="No Home Yet" onCheck={reload} onSignOut={leave}>
         An administrator has to add you to your household first.

@@ -7,12 +7,13 @@ use axum::Router;
 use neighborhood_core::{
     AmenityService, BillingService, BoxError, Clock, CommunityService, GateService, GateSettings,
     HouseholdRepository, HouseholdService, NotificationService, PushSender, PushService, Residency,
-    SystemClock, TicketService,
+    SystemClock, TeamRepository, TeamService, TicketService,
 };
 use neighborhood_database::operations::migrate;
 use neighborhood_database::repositories::{
     SqlxAmenityRepository, SqlxBillingRepository, SqlxCommunityRepository, SqlxGateRepository,
-    SqlxHouseholdRepository, SqlxNotificationRepository, SqlxPushRepository, SqlxTicketRepository,
+    SqlxHouseholdRepository, SqlxNotificationRepository, SqlxPushRepository, SqlxTeamRepository,
+    SqlxTicketRepository,
 };
 use neighborhood_database::{DbPool, Env, NewsFeed};
 use neighborhood_logger::LoggerOptions;
@@ -20,7 +21,7 @@ use neighborhood_push::WebPush;
 use tokio::task::JoinSet;
 
 use crate::config::{AppConfig, AppState};
-use crate::helpers::auth::Identity;
+use crate::helpers::auth::{Duties, Identity};
 use crate::helpers::news::{self, Newsroom};
 use crate::helpers::{purge, push};
 use crate::{AppDependencies, create_app};
@@ -89,7 +90,9 @@ pub fn wire(
     gate: GateSettings,
     sender: Option<Arc<dyn PushSender>>,
 ) -> AppState {
-    let accounts = Arc::new(identity.directory());
+    let team: Arc<dyn TeamRepository> = Arc::new(SqlxTeamRepository::new(db.clone()));
+    let duties = Duties::new(Arc::clone(&team));
+    let accounts = Arc::new(identity.directory(duties.clone()));
     let households: Arc<dyn HouseholdRepository> =
         Arc::new(SqlxHouseholdRepository::new(db.clone()));
     let residency = Residency::new(Arc::clone(&households));
@@ -99,10 +102,12 @@ pub fn wire(
             accounts.clone(),
             Arc::clone(&clock),
         )),
+        team: Arc::new(TeamService::new(team, accounts.clone(), Arc::clone(&clock))),
         billing: Arc::new(BillingService::new(
             Arc::new(SqlxBillingRepository::new(db.clone())),
             residency.clone(),
             Arc::clone(&clock),
+            gate.zone.clone(),
         )),
         amenities: Arc::new(AmenityService::new(
             Arc::new(SqlxAmenityRepository::new(db.clone())),
@@ -139,7 +144,8 @@ pub fn wire(
             clock,
             sender,
         )),
-        sessions: identity.sessions(),
+        sessions: identity.sessions(duties.clone()),
+        duties,
         newsroom: Newsroom::default(),
         db,
     }

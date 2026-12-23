@@ -17,6 +17,7 @@ const TOPIC_OF: Record<NotificationKind, Topic> = {
   visitor_request: "visitors",
   ticket: "tickets",
   bill: "bills",
+  bill_reminder: "bills",
   reservation_cancelled: "reservations",
 };
 

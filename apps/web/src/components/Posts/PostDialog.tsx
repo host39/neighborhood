@@ -8,10 +8,10 @@ import { useSession } from "@web/session/context";
 import { type FC, useState } from "react";
 
 export const PostDialog: FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { isAdministrator } = useSession();
+  const { isOnCommittee } = useSession();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [isAnnouncement, setIsAnnouncement] = useState(isAdministrator);
+  const [isAnnouncement, setIsAnnouncement] = useState(isOnCommittee);
   return (
     <FormDialog
       title="New Post"
@@ -38,7 +38,7 @@ export const PostDialog: FC<{ onClose: () => void }> = ({ onClose }) => {
         value={body}
         onChange={(event) => setBody(event.target.value)}
       />
-      {isAdministrator ? (
+      {isOnCommittee ? (
         <Switch
           label="Announcement"
           detail={isAnnouncement ? "Everybody is told." : "Only neighbors who follow you are told."}

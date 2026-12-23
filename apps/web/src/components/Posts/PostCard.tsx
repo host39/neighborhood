@@ -11,7 +11,7 @@ import { useSession } from "@web/session/context";
 import { type FC, useState } from "react";
 
 export const PostCard: FC<{ post: PostResponse }> = ({ post }) => {
-  const { user, isAdministrator } = useSession();
+  const { user, isOnCommittee } = useSession();
   const [isDeleting, setIsDeleting] = useState(false);
   const author = post.authorName ?? "Former Neighbor";
   return (
@@ -23,7 +23,7 @@ export const PostCard: FC<{ post: PostResponse }> = ({ post }) => {
           <span className="text-xs text-muted">{formatMoment(post.createdAt)}</span>
         </p>
         {post.announcement && <Pill tone="good">Announcement</Pill>}
-        {(isAdministrator || post.authorId === user.id) && (
+        {(isOnCommittee || post.authorId === user.id) && (
           <Button
             variant="icon"
             aria-label={`Delete ${post.title}`}

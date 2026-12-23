@@ -33,7 +33,7 @@ const SlotState: FC<{ slot: SlotResponse }> = ({ slot }) => {
 };
 
 export const SlotRow: FC<SlotRowProps> = ({ slot, householdId }) => {
-  const { isAdministrator } = useSession();
+  const { isOnCommittee } = useSession();
   const { isRunning, error, run } = useAction();
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const { reservationId } = slot;
@@ -72,7 +72,7 @@ export const SlotRow: FC<SlotRowProps> = ({ slot, householdId }) => {
                 Book
               </Button>
             )}
-            {isAdministrator && !isOver && (
+            {isOnCommittee && !isOver && (
               <Button variant="secondary" onClick={() => setIsWithdrawing(true)}>
                 Remove
               </Button>

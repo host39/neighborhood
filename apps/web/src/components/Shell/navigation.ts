@@ -25,9 +25,14 @@ const AMENITIES: Destination = { to: path.amenities, label: "Amenities", icon: "
 /** Where a person can go. The server decides what they may do there. */
 export function destinations({
   isAdministrator,
+  isOnCommittee,
+  isMaintenance,
   isGate,
   isResident,
-}: Pick<Session, "isAdministrator" | "isGate" | "isResident">): Destination[] {
+}: Pick<
+  Session,
+  "isAdministrator" | "isOnCommittee" | "isMaintenance" | "isGate" | "isResident"
+>): Destination[] {
   if (isGate) {
     return [
       { to: path.home, label: "Gate Desk", icon: "person", tab: "Desk" },
@@ -49,10 +54,13 @@ export function destinations({
       POSTS,
     ];
   }
+  if (isMaintenance && !isResident) {
+    return [HELP];
+  }
   return [
     HOME,
-    { ...PASSES, tab: "Gate" },
-    { to: path.bills, label: "My Bills", icon: "bill" },
+    ...(isResident ? [{ ...PASSES, tab: "Gate" }] : []),
+    { to: path.bills, label: isOnCommittee ? "Billing" : "My Bills", icon: "bill" },
     { ...AMENITIES, tab: "Book" },
     HELP,
     DIRECTORY,

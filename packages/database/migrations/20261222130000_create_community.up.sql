@@ -18,6 +18,13 @@ CREATE TABLE household_members (
 );
 CREATE INDEX household_members_user_id_idx ON household_members (user_id);
 
+-- People with a job besides living here. Administrators and gate staff have theirs from rsauth.
+CREATE TABLE duties (
+  since   timestamptz NOT NULL,
+  user_id uuid        PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
+  duty    text        NOT NULL CHECK (duty IN ('committee', 'maintenance'))
+);
+
 -- The price of a square foot, in minor units, from `month` until the next row.
 CREATE TABLE maintenance_rates (
   price    integer NOT NULL CHECK (price > 0),
@@ -25,23 +32,56 @@ CREATE TABLE maintenance_rates (
   currency text    NOT NULL CHECK (currency ~ '^[A-Z]{3}$')
 );
 
+-- When bills are due. No row means the defaults.
+CREATE TABLE billing_terms (
+  late_fee      bigint  NOT NULL CHECK (late_fee >= 0),
+  due_day       integer NOT NULL CHECK (due_day BETWEEN 1 AND 28),
+  reminder_days integer NOT NULL CHECK (reminder_days BETWEEN 0 AND 14),
+  singleton     boolean PRIMARY KEY DEFAULT true CHECK (singleton)
+);
+
+-- What every new bill has on top of the maintenance, in minor units.
+CREATE TABLE extra_charges (
+  price integer NOT NULL CHECK (price > 0),
+  id    uuid    PRIMARY KEY,
+  name  text    NOT NULL,
+  basis text    NOT NULL CHECK (basis IN ('home', 'area'))
+);
+
 CREATE TABLE bills (
-  issued_at    timestamptz NOT NULL,
-  voided_at    timestamptz,
-  amount       bigint      NOT NULL CHECK (amount = area::bigint * price),
-  month        date        NOT NULL CHECK (extract(day FROM month) = 1),
-  area         integer     NOT NULL,
-  price        integer     NOT NULL,
-  id           uuid        PRIMARY KEY,
-  household_id uuid        NOT NULL REFERENCES households (id),
-  currency     text        NOT NULL,
-  void_reason  text,
-  CHECK ((voided_at IS NULL) = (void_reason IS NULL))
+  issued_at      timestamptz NOT NULL,
+  voided_at      timestamptz,
+  paid_at        timestamptz,
+  reminded_at    timestamptz,
+  amount         bigint      NOT NULL CHECK (amount >= area::bigint * price),
+  -- Owed on top once the due date has passed.
+  late_fee       bigint      NOT NULL CHECK (late_fee >= 0),
+  paid_fee       bigint      CHECK (paid_fee IN (0, late_fee)),
+  month          date        NOT NULL CHECK (extract(day FROM month) = 1),
+  due_on         date        NOT NULL,
+  paid_on        date,
+  area           integer     NOT NULL,
+  price          integer     NOT NULL,
+  id             uuid        PRIMARY KEY,
+  household_id   uuid        NOT NULL REFERENCES households (id),
+  currency       text        NOT NULL,
+  void_reason    text,
+  payment_method text        CHECK (payment_method IN ('upi', 'bank', 'cash', 'cheque', 'other')),
+  -- The extra charges as they were when the bill was issued.
+  charge_names   text[]      NOT NULL,
+  charge_amounts bigint[]    NOT NULL,
+  CHECK (cardinality(charge_names) = cardinality(charge_amounts)),
+  CHECK ((voided_at IS NULL) = (void_reason IS NULL)),
+  CHECK ((paid_at IS NULL) = (paid_on IS NULL)),
+  CHECK ((paid_at IS NULL) = (paid_fee IS NULL)),
+  CHECK ((paid_at IS NULL) = (payment_method IS NULL)),
+  CHECK (paid_at IS NULL OR voided_at IS NULL)
 );
 -- One standing bill a month for each household.
 CREATE UNIQUE INDEX bills_standing_idx ON bills (household_id, month) WHERE voided_at IS NULL;
 CREATE INDEX bills_household_id_idx ON bills (household_id, month);
 CREATE INDEX bills_month_idx ON bills (month);
+CREATE INDEX bills_unpaid_idx ON bills (due_on) WHERE paid_at IS NULL AND voided_at IS NULL;
 
 CREATE TABLE amenities (
   created_at  timestamptz NOT NULL,
@@ -80,26 +120,38 @@ CREATE TABLE tickets (
   id           uuid        PRIMARY KEY,
   household_id uuid        NOT NULL REFERENCES households (id),
   author_id    uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  assignee_id  uuid        REFERENCES auth.users (id) ON DELETE SET NULL,
+  urgent       boolean     NOT NULL,
   title        text        NOT NULL,
   body         text        NOT NULL,
+  category     text        NOT NULL CHECK (category IN (
+    'plumbing', 'electrical', 'lifts', 'amenities', 'cleaning', 'security', 'other'
+  )),
   status       text        NOT NULL
-    CHECK (status IN ('open', 'in_progress', 'resolved', 'closed'))
+    CHECK (status IN ('open', 'in_progress', 'waiting', 'resolved', 'closed'))
 );
 CREATE INDEX tickets_updated_at_idx ON tickets (updated_at);
 CREATE INDEX tickets_author_id_idx ON tickets (author_id, updated_at);
+CREATE INDEX tickets_assignee_id_idx ON tickets (assignee_id, updated_at);
 
 CREATE TABLE ticket_updates (
   created_at    timestamptz NOT NULL,
   id            uuid        PRIMARY KEY,
   ticket_id     uuid        NOT NULL REFERENCES tickets (id) ON DELETE CASCADE,
   author_id     uuid        REFERENCES auth.users (id) ON DELETE SET NULL,
-  administrator boolean     NOT NULL,
-  status        text        CHECK (status IN ('open', 'in_progress', 'resolved', 'closed')),
+  assignee_id   uuid        REFERENCES auth.users (id) ON DELETE SET NULL,
+  help_desk     boolean     NOT NULL,
+  -- The ticket went to `assignee_id`, or to nobody.
+  reassigned    boolean     NOT NULL,
+  urgent        boolean,
+  status        text
+    CHECK (status IN ('open', 'in_progress', 'waiting', 'resolved', 'closed')),
   body          text,
-  CHECK (status IS NOT NULL OR body IS NOT NULL)
+  CHECK (reassigned OR urgent IS NOT NULL OR status IS NOT NULL OR body IS NOT NULL)
 );
 CREATE INDEX ticket_updates_ticket_id_idx ON ticket_updates (ticket_id, id);
 CREATE INDEX ticket_updates_author_id_idx ON ticket_updates (author_id);
+CREATE INDEX ticket_updates_assignee_id_idx ON ticket_updates (assignee_id);
 
 CREATE TABLE passes (
   valid_from   timestamptz NOT NULL,
@@ -219,7 +271,8 @@ CREATE TABLE notifications (
   user_id    uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   subject_id uuid        NOT NULL,
   kind       text        NOT NULL CHECK (kind IN (
-    'announcement', 'post', 'visitor_request', 'ticket', 'bill', 'reservation_cancelled'
+    'announcement', 'post', 'visitor_request', 'ticket', 'bill', 'bill_reminder',
+    'reservation_cancelled'
   ))
 );
 CREATE INDEX notifications_user_id_idx ON notifications (user_id, id);

@@ -1,8 +1,9 @@
-import type { HouseholdResponse } from "@neighborhood/contracts";
-import type { EnrollmentResponse, UserRole } from "@rsauth/contracts";
+import type { HouseholdResponse, Role } from "@neighborhood/contracts";
+import type { EnrollmentResponse } from "@rsauth/contracts";
 import { invitePerson } from "@web/api/routes/accounts";
 import { addMember } from "@web/api/routes/households";
-import { ROLES } from "@web/components/Accounts/roles";
+import { assignDuty } from "@web/api/routes/team";
+import { accountRole, dutyOf, ROLES } from "@web/components/Accounts/roles";
 import { Field } from "@web/components/Form/Field";
 import { Select } from "@web/components/Form/Select";
 import { FormDialog } from "@web/components/Modal/FormDialog";
@@ -17,18 +18,22 @@ type InviteDialogProps = {
 export const InviteDialog: FC<InviteDialogProps> = ({ households, onInvited, onClose }) => {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
-  const [role, setRole] = useState<UserRole>("user");
+  const [role, setRole] = useState<Role>("resident");
   const [householdId, setHouseholdId] = useState("");
 
   const submit = async () => {
     const enrollment = await invitePerson({
       username: username.trim(),
       displayName: displayName.trim(),
-      role,
+      role: accountRole(role),
     });
-    // The account is there now, so its link is shown even if the household fails.
+    // The account is there now, so its link is shown even if the duty or the household fails.
     onInvited(enrollment);
-    if (householdId && role !== "manager") {
+    const duty = dutyOf(role);
+    if (duty) {
+      await assignDuty(enrollment.user.id, duty);
+    }
+    if (householdId && role !== "gate") {
       await addMember(householdId, enrollment.user.id);
     }
   };
@@ -57,9 +62,9 @@ export const InviteDialog: FC<InviteDialogProps> = ({ households, onInvited, onC
         label="Role"
         options={ROLES}
         value={role}
-        onChange={(event) => setRole(event.target.value as UserRole)}
+        onChange={(event) => setRole(event.target.value as Role)}
       />
-      {role !== "manager" && (
+      {role !== "gate" && (
         <Select
           label="Home"
           options={[

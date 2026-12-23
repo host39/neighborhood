@@ -22,6 +22,7 @@ const KINDS: Record<NotificationKind, { title: string; to: string }> = {
   visitor_request: { title: "Somebody Was at the Gate", to: path.visitor },
   ticket: { title: "News About a Ticket", to: path.ticket },
   bill: { title: "New Bill", to: path.bill },
+  bill_reminder: { title: "A Bill Is Not Paid Yet", to: path.bill },
   reservation_cancelled: { title: "A Booking Was Cancelled", to: path.amenities },
 };
 

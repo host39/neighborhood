@@ -2,11 +2,11 @@ use std::sync::Arc;
 
 use neighborhood_core::{
     AmenityService, BillingService, CommunityService, GateService, HouseholdService,
-    NotificationService, PushService, TicketService,
+    NotificationService, PushService, TeamService, TicketService,
 };
 use neighborhood_database::DbPool;
 
-use crate::helpers::auth::Sessions;
+use crate::helpers::auth::{Duties, Sessions};
 use crate::helpers::news::Newsroom;
 
 /// Shared state handed to every handler via `State<AppState>`.
@@ -16,6 +16,8 @@ pub struct AppState {
     pub sessions: Sessions,
     pub newsroom: Newsroom,
     pub households: Arc<HouseholdService>,
+    pub team: Arc<TeamService>,
+    pub duties: Duties,
     pub billing: Arc<BillingService>,
     pub amenities: Arc<AmenityService>,
     pub tickets: Arc<TicketService>,
