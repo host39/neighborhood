@@ -2,6 +2,8 @@ const path = {
   home: "/",
   enroll: "/enroll",
   gate: "/gate",
+  gateSettings: "/gate/settings",
+  expected: "/gate/expected",
   checkPass: "/check",
   passes: "/passes",
   visitor: "/visitors/:id",

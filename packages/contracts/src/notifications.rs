@@ -49,7 +49,8 @@ pub struct NotificationResponse {
 pub enum LiveEvent {
     /// The caller has a new notification.
     Notification { notification: NotificationResponse },
-    /// For gate staff: a resident answered for a visitor. `status` is `approved` or `denied`.
+    /// For gate staff: a resident answered for a visitor. `status` is `approved`,
+    /// `left_at_gate` or `denied`.
     VisitorAnswer {
         request_id: Uuid,
         status: VisitorRequestStatus,

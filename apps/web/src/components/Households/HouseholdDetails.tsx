@@ -1,14 +1,21 @@
 import type { MemberResponse } from "@neighborhood/contracts";
 import { fetchPeople } from "@web/api/routes/accounts";
 import {
-  addMember,
   fetchHousehold,
   removeMember,
+  saveMember,
   updateHousehold,
 } from "@web/api/routes/households";
 import Button from "@web/components/Button/Button";
 import { Select } from "@web/components/Form/Select";
 import { HouseholdDialog } from "@web/components/Households/HouseholdDialog";
+import { MemberDialog } from "@web/components/Households/MemberDialog";
+import {
+  MEMBERSHIPS,
+  type Membership,
+  membershipLabel,
+  toMember,
+} from "@web/components/Households/membership";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Avatar } from "@web/components/Lists/Avatar";
 import { EmptyState } from "@web/components/Lists/EmptyState";
@@ -29,6 +36,7 @@ type AddMemberProps = { id: string; members: MemberResponse[]; onAdded: () => vo
 const AddMember: FC<AddMemberProps> = ({ id, members, onAdded }) => {
   const { data: people } = useRemote("people", fetchPeople);
   const [userId, setUserId] = useState("");
+  const [membership, setMembership] = useState<Membership>("owner");
   const { isRunning, error, run } = useAction();
   const candidates = (people ?? []).filter(
     (person) =>
@@ -42,14 +50,14 @@ const AddMember: FC<AddMemberProps> = ({ id, members, onAdded }) => {
       className="flex flex-col gap-3"
       onSubmit={async (event) => {
         event.preventDefault();
-        if (await run(() => addMember(id, userId))) {
+        if (await run(() => saveMember(id, userId, toMember(membership)))) {
           setUserId("");
           onAdded();
         }
       }}
     >
       <Select
-        label="Add Somebody Who Lives Here"
+        label="Add Somebody"
         required
         options={[
           { value: "", label: "Choose an Account" },
@@ -60,6 +68,12 @@ const AddMember: FC<AddMemberProps> = ({ id, members, onAdded }) => {
         ]}
         value={userId}
         onChange={(event) => setUserId(event.target.value)}
+      />
+      <Select
+        label="Belongs Here As"
+        options={MEMBERSHIPS}
+        value={membership}
+        onChange={(event) => setMembership(event.target.value as Membership)}
       />
       {error && <Notice tone="error">{error}</Notice>}
       <Button
@@ -79,6 +93,7 @@ type HouseholdDetailsProps = { id: string; onChanged: () => void };
 export const HouseholdDetails: FC<HouseholdDetailsProps> = ({ id, onChanged }) => {
   const remote = useRemote(id, () => fetchHousehold(id));
   const [isEditing, setIsEditing] = useState(false);
+  const [changing, setChanging] = useState<MemberResponse>();
   const [leaving, setLeaving] = useState<MemberResponse>();
   const { isRunning, error, run } = useAction();
   const refresh = () => {
@@ -113,7 +128,7 @@ export const HouseholdDetails: FC<HouseholdDetailsProps> = ({ id, onChanged }) =
             </Button>
           </div>
           {error && <Notice tone="error">{error}</Notice>}
-          <h3 className="section-heading border-b border-line pb-2">Who Lives Here</h3>
+          <h3 className="section-heading border-b border-line pb-2">People</h3>
           {members.length === 0 ? (
             <EmptyState title="Nobody Yet" />
           ) : (
@@ -123,12 +138,18 @@ export const HouseholdDetails: FC<HouseholdDetailsProps> = ({ id, onChanged }) =
                   key={member.userId}
                   start={<Avatar name={member.name ?? UNKNOWN} />}
                   title={member.name ?? UNKNOWN}
-                  detail={`Since ${formatDay(member.since)}`}
+                  detail={`${membershipLabel(member)}, Since ${formatDay(member.since)}`}
                   end={
-                    <Button variant="secondary" onClick={() => setLeaving(member)}>
-                      Remove
-                      <span className="sr-only"> {member.name ?? UNKNOWN}</span>
-                    </Button>
+                    <>
+                      <Button variant="secondary" onClick={() => setChanging(member)}>
+                        Change
+                        <span className="sr-only"> {member.name ?? UNKNOWN}</span>
+                      </Button>
+                      <Button variant="secondary" onClick={() => setLeaving(member)}>
+                        Remove
+                        <span className="sr-only"> {member.name ?? UNKNOWN}</span>
+                      </Button>
+                    </>
                   }
                 />
               ))}
@@ -140,6 +161,15 @@ export const HouseholdDetails: FC<HouseholdDetailsProps> = ({ id, onChanged }) =
               household={household}
               onSaved={refresh}
               onClose={() => setIsEditing(false)}
+            />
+          )}
+          {changing && (
+            <MemberDialog
+              householdId={id}
+              member={changing}
+              name={changing.name ?? UNKNOWN}
+              onSaved={refresh}
+              onClose={() => setChanging(undefined)}
             />
           )}
           {leaving && (

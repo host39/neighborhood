@@ -11,6 +11,7 @@ pub mod convert;
 pub mod docs;
 pub mod events;
 pub mod gate;
+pub mod gate_desk;
 pub mod health;
 pub mod households;
 pub mod input;
@@ -40,7 +41,7 @@ use crate::helpers::auth::Identity;
         (name = "billing", description = "Maintenance rates, bills and payments"),
         (name = "amenities", description = "Amenities, their slots, and reservations"),
         (name = "tickets", description = "The help desk"),
-        (name = "gate", description = "Passes, visitors and visits"),
+        (name = "gate", description = "Passes, visitors, visits and how the gate works"),
         (name = "community", description = "Neighbors, messages and posts"),
         (name = "notifications", description = "What the caller is told about")
     ),
@@ -65,6 +66,7 @@ fn api() -> OpenApiRouter<AppState> {
         .merge(amenities::router())
         .merge(tickets::router())
         .merge(gate::router())
+        .merge(gate_desk::router())
         .merge(community::router())
         .merge(notifications::router())
         .merge(events::router())

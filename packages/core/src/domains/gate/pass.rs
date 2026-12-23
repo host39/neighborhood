@@ -8,10 +8,13 @@ use uuid::Uuid;
 use crate::domains::gate::entities::{VisitorKind, visitor_name};
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::labels::labels;
+use crate::shared::text;
 
 /// Crockford's base32: no I, L, O or U, so a code survives being read aloud.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_LENGTH: usize = 8;
+const PEOPLE_MAX: u8 = 20;
+const VEHICLE_MAX: usize = 20;
 const SINGLE_HOURS_MAX: i64 = 30 * 24;
 const WEEKLY_HOURS_MAX: i64 = 366 * 24;
 
@@ -40,6 +43,11 @@ impl WeeklyWindow {
         Ok(Self { days, from, to })
     }
 
+    /// Whether today's hours are over. Hours past midnight end tomorrow.
+    fn over(&self, now: Timestamp, zone: &TimeZone) -> bool {
+        self.from < self.to && zone.to_datetime(now).time() >= self.to
+    }
+
     fn contains(&self, at: Timestamp, zone: &TimeZone) -> bool {
         let local = zone.to_datetime(at);
         let (today, time) = (local.date().weekday(), local.time());
@@ -57,6 +65,10 @@ pub struct NewPass {
     pub household_id: Uuid,
     pub kind: VisitorKind,
     pub visitor_name: String,
+    /// How many come, the visitor included.
+    pub people: u8,
+    /// The number plate, for a cab.
+    pub vehicle: Option<String>,
     pub valid_from: Timestamp,
     pub valid_until: Timestamp,
     /// Set makes the pass recurring: it works again and again in these hours. Without it the pass
@@ -73,6 +85,8 @@ pub struct Pass {
     pub created_by: Option<Uuid>,
     pub kind: VisitorKind,
     pub visitor_name: String,
+    pub people: u8,
+    pub vehicle: Option<String>,
     /// What the visitor shows or says at the gate.
     pub code: String,
     pub valid_from: Timestamp,
@@ -110,6 +124,12 @@ impl Pass {
                 hours / 24
             )));
         }
+        if !(1..=PEOPLE_MAX).contains(&input.people) {
+            return Err(DomainError::validation(format!(
+                "A pass is for 1 to {PEOPLE_MAX} people."
+            ))
+            .with_field("people"));
+        }
         Ok(Self {
             id: Uuid::now_v7(),
             household_id: input.household_id,
@@ -117,6 +137,8 @@ impl Pass {
             created_by: Some(created_by),
             kind: input.kind,
             visitor_name: visitor_name(&input.visitor_name)?,
+            people: input.people,
+            vehicle: text::optional_line("vehicle", input.vehicle.as_deref(), VEHICLE_MAX)?,
             code: new_code(),
             valid_from: input.valid_from,
             valid_until: input.valid_until,
@@ -178,10 +200,51 @@ labels!(Refusal {
     Used => "used",
 });
 
+/// How gate staff name a pass: by the code the visitor shows, or by its line in the list of
+/// expected visitors.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PassKey<'a> {
+    /// As it was typed.
+    Code(&'a str),
+    Id(Uuid),
+}
+
+/// Somebody with a pass for today.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExpectedVisitor {
+    pub pass: Pass,
+    /// When they last came in today.
+    pub arrived_at: Option<Timestamp>,
+    pub warning: Option<String>,
+}
+
+impl ExpectedVisitor {
+    /// Whether they came already or still can today.
+    pub fn is_current(&self, now: Timestamp, zone: &TimeZone) -> bool {
+        let over = now >= self.pass.valid_until
+            || self
+                .pass
+                .weekly
+                .as_ref()
+                .is_some_and(|window| window.over(now, zone));
+        self.arrived_at.is_some() || !over
+    }
+
+    /// The time of day their pass starts to work.
+    pub fn from(&self, zone: &TimeZone) -> Time {
+        self.pass.weekly.as_ref().map_or_else(
+            || zone.to_datetime(self.pass.valid_from).time(),
+            |window| window.from,
+        )
+    }
+}
+
 /// What gate staff see for a code.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PassAssessment {
     pub pass: Option<Pass>,
+    /// Why the visitor is on the watch list.
+    pub warning: Option<String>,
     /// `None` means the visitor may come in.
     pub refusal: Option<Refusal>,
 }
@@ -238,6 +301,8 @@ mod tests {
             household_id: Uuid::now_v7(),
             kind: VisitorKind::Guest,
             visitor_name: "Asha".to_owned(),
+            people: 2,
+            vehicle: None,
             valid_from: at("2026-12-01T00:00:00Z"),
             valid_until: at("2026-12-31T00:00:00Z"),
             weekly,

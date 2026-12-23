@@ -4,8 +4,6 @@ use uuid::Uuid;
 use crate::shared::errors::{DomainError, DomainResult};
 use crate::shared::text;
 
-const PHONE_MIN: usize = 5;
-const PHONE_MAX: usize = 24;
 const TITLE_MAX: usize = 120;
 const POST_MAX: usize = 5_000;
 /// Room for a message of 2,000 characters after encryption, in base64url.
@@ -54,29 +52,10 @@ impl SettingsChange {
             .phone
             .map(|phone| match phone.trim() {
                 "" => Ok(String::new()),
-                phone => valid_phone(phone),
+                phone => text::phone(phone),
             })
             .transpose()?;
         Ok(Self { phone, ..self })
-    }
-}
-
-fn valid_phone(phone: &str) -> DomainResult<String> {
-    let digits = phone.bytes().filter(u8::is_ascii_digit).count();
-    let shaped = phone.len() <= PHONE_MAX
-        && digits >= PHONE_MIN
-        && phone.bytes().enumerate().all(|(index, byte)| match byte {
-            b'+' => index == 0,
-            b'0'..=b'9' | b' ' | b'-' | b'(' | b')' => true,
-            _ => false,
-        });
-    if shaped {
-        Ok(phone.to_owned())
-    } else {
-        Err(
-            DomainError::validation("Enter a phone number, for example +91 98765 43210.")
-                .with_field("phone"),
-        )
     }
 }
 

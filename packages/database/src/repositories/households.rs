@@ -3,7 +3,7 @@ use jiff::Timestamp;
 use jiff_sqlx::ToSqlx;
 use neighborhood_core::{
     DomainError, DomainResult, Home, Household, HouseholdChange, HouseholdRepository, Member,
-    PaginatedResult, PaginationOptions,
+    Membership, PaginatedResult, PaginationOptions, Relation,
 };
 use sqlx::Row;
 use sqlx::postgres::PgRow;
@@ -32,6 +32,13 @@ pub fn household(row: &PgRow) -> sqlx::Result<Household> {
         area: row.unsigned("area")?,
         created_at: row.time("created_at")?,
         archived_at: row.optional_time("archived_at")?,
+    })
+}
+
+fn membership(row: &PgRow) -> sqlx::Result<Membership> {
+    Ok(Membership {
+        relation: row.label("relation", Relation::parse)?,
+        absent: row.try_get("absent")?,
     })
 }
 
@@ -119,13 +126,14 @@ impl HouseholdRepository for SqlxHouseholdRepository {
 
     async fn members(&self, id: Uuid) -> DomainResult<Vec<Member>> {
         sqlx::query(
-            "SELECT user_id, since FROM household_members WHERE household_id = $1 \
+            "SELECT * FROM household_members WHERE household_id = $1 \
              ORDER BY since, user_id",
         )
         .bind(id)
         .try_map(|row: PgRow| {
             Ok(Member {
                 user_id: row.try_get("user_id")?,
+                membership: membership(&row)?,
                 since: row.time("since")?,
                 name: None,
             })
@@ -135,21 +143,30 @@ impl HouseholdRepository for SqlxHouseholdRepository {
         .map_err(internal("database.households.members.failed"))
     }
 
-    async fn add_member(&self, id: Uuid, user_id: Uuid, now: Timestamp) -> DomainResult<()> {
+    async fn save_member(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        membership: Membership,
+        now: Timestamp,
+    ) -> DomainResult<()> {
         sqlx::query(
-            "INSERT INTO household_members (since, household_id, user_id) VALUES ($1, $2, $3) \
-             ON CONFLICT DO NOTHING",
+            "INSERT INTO household_members (since, household_id, user_id, absent, relation) \
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (household_id, user_id) \
+             DO UPDATE SET absent = excluded.absent, relation = excluded.relation",
         )
         .bind(now.to_sqlx())
         .bind(id)
         .bind(user_id)
+        .bind(membership.absent)
+        .bind(membership.relation.as_str())
         .execute(&self.pool)
         .await
         .map_err(|error| {
             if orphaned(&error) {
                 DomainError::not_found("User", user_id.to_string())
             } else {
-                DomainError::internal("database.households.add-member.failed", error)
+                DomainError::internal("database.households.save-member.failed", error)
             }
         })?;
         Ok(())
@@ -168,7 +185,7 @@ impl HouseholdRepository for SqlxHouseholdRepository {
 
     async fn homes(&self, user_id: Uuid) -> DomainResult<Vec<Home>> {
         sqlx::query(
-            "SELECT households.*, since FROM household_members \
+            "SELECT households.*, since, relation, absent FROM household_members \
              JOIN households ON households.id = household_id \
              WHERE user_id = $1 AND archived_at IS NULL ORDER BY lower(label)",
         )
@@ -176,6 +193,7 @@ impl HouseholdRepository for SqlxHouseholdRepository {
         .try_map(|row| {
             Ok(Home {
                 household: household(&row)?,
+                membership: membership(&row)?,
                 since: row.time("since")?,
             })
         })

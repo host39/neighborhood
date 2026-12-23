@@ -182,7 +182,7 @@ mod tests {
 
         let decision = format!("/api/visitor-requests/{waiting}/decision");
         for status in [StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY] {
-            let answer = c.post(&c.arun, &decision, json!({ "approved": false }));
+            let answer = c.post(&c.arun, &decision, json!({ "answer": "deny" }));
             assert_eq!(answer.await.status, status);
         }
         let expected =

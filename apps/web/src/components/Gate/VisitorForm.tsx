@@ -20,7 +20,7 @@ const KINDS = (Object.keys(KIND_LABELS) as VisitorKind[]).map((value) => ({
   label: KIND_LABELS[value],
 }));
 
-const EMPTY = { home: "", visitorName: "", note: "" };
+const EMPTY = { home: "", visitorName: "", phone: "", note: "" };
 
 function findHome(homes: HouseholdChoiceResponse[], typed: string): string {
   const wanted = typed.trim().toLowerCase();
@@ -32,7 +32,7 @@ function findHome(homes: HouseholdChoiceResponse[], typed: string): string {
 }
 
 /** A visitor without a pass. The household gets the question on its phones. */
-export const VisitorForm: FC = () => {
+export const VisitorForm: FC<{ gateId?: string }> = ({ gateId }) => {
   const { data: homes, error: homesError } = useRemote("homes", fetchChoices);
   const [kind, setKind] = useState<VisitorKind>("delivery");
   const [typed, setTyped] = useState(EMPTY);
@@ -67,11 +67,13 @@ export const VisitorForm: FC = () => {
   };
 
   const submit = async () => {
-    const { visitorName, note, home } = typed;
+    const { visitorName, phone, note, home } = typed;
     const request = await askResident({
       householdId: findHome(homes ?? [], home),
+      gateId,
       kind,
       visitorName: visitorName.trim(),
+      phone: phone.trim() || undefined,
       note: note.trim() || undefined,
     });
     if (photo) {
@@ -144,14 +146,22 @@ export const VisitorForm: FC = () => {
             <option key={id} value={label} />
           ))}
         </datalist>
+        <Field
+          label="Phone"
+          type="tel"
+          maxLength={24}
+          autoComplete="off"
+          value={typed.phone}
+          onChange={(event) => setTyped({ ...typed, phone: event.target.value })}
+        />
+        <Field
+          label="Note"
+          maxLength={500}
+          autoComplete="off"
+          value={typed.note}
+          onChange={(event) => setTyped({ ...typed, note: event.target.value })}
+        />
       </div>
-      <Field
-        label="Note"
-        maxLength={500}
-        autoComplete="off"
-        value={typed.note}
-        onChange={(event) => setTyped({ ...typed, note: event.target.value })}
-      />
       {shown && <Notice tone="error">{shown}</Notice>}
       {homesError !== undefined && (
         <Notice tone="error">The homes could not be loaded. Open this page again.</Notice>

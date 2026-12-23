@@ -10,6 +10,7 @@ import {
   listResponseSchema,
   type MeResponse,
   meResponseSchema,
+  type SaveMemberRequest,
   type UpdateHouseholdRequest,
 } from "@neighborhood/contracts";
 import { apiFetch, apiPages, apiSend, type Page } from "@web/api/client";
@@ -45,8 +46,9 @@ export async function updateHousehold(id: string, body: UpdateHouseholdRequest):
   await apiFetch(API.household(id), household, { method: "PATCH", body });
 }
 
-export function addMember(id: string, userId: string): Promise<void> {
-  return apiSend(API.member(id, userId), { method: "PUT" });
+/** Adds a member, or changes how one belongs to the household. */
+export function saveMember(id: string, userId: string, body: SaveMemberRequest): Promise<void> {
+  return apiSend(API.member(id, userId), { method: "PUT", body });
 }
 
 export function removeMember(id: string, userId: string): Promise<void> {

@@ -5,7 +5,7 @@ import type { WeeklyHours } from "./WeeklyHours";
 /**
  * A pass as the household that made it sees it.
  */
-export type PassResponse = { id: string, householdId: string, householdLabel: string, createdBy: string | null, kind: VisitorKind, visitorName: string, 
+export type PassResponse = { id: string, householdId: string, householdLabel: string, createdBy: string | null, kind: VisitorKind, visitorName: string, people: number, vehicle: string | null, 
 /**
  * What the visitor shows or says at the gate.
  */

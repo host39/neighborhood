@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use crate::domains::household::entities::{Home, Household, HouseholdChange, Member};
+use crate::domains::household::entities::{Home, Household, HouseholdChange, Member, Membership};
 use crate::shared::errors::DomainResult;
 use crate::shared::types::{PaginatedResult, PaginationOptions};
 
@@ -32,8 +32,14 @@ pub trait HouseholdRepository: Send + Sync {
     /// Members without their names.
     async fn members(&self, id: Uuid) -> DomainResult<Vec<Member>>;
 
-    /// Adding a member again changes nothing.
-    async fn add_member(&self, id: Uuid, user_id: Uuid, now: Timestamp) -> DomainResult<()>;
+    /// Adds a member, or changes how one belongs to the home.
+    async fn save_member(
+        &self,
+        id: Uuid,
+        user_id: Uuid,
+        membership: Membership,
+        now: Timestamp,
+    ) -> DomainResult<()>;
 
     /// `false` when they were not a member.
     async fn remove_member(&self, id: Uuid, user_id: Uuid) -> DomainResult<bool>;

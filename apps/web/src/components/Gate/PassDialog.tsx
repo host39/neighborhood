@@ -32,6 +32,8 @@ export const PassDialog: FC<PassDialogProps> = ({ onCreated, onClose }) => {
   const [householdId, setHouseholdId] = useState(homes[0]?.id ?? "");
   const [kind, setKind] = useState<VisitorKind>("guest");
   const [visitorName, setVisitorName] = useState("");
+  const [people, setPeople] = useState("1");
+  const [vehicle, setVehicle] = useState("");
   const [validFrom, setValidFrom] = useState(later(0));
   const [validUntil, setValidUntil] = useState(later(SINGLE_HOURS));
   const [isWeekly, setIsWeekly] = useState(false);
@@ -53,6 +55,8 @@ export const PassDialog: FC<PassDialogProps> = ({ onCreated, onClose }) => {
         householdId,
         kind,
         visitorName: visitorName.trim(),
+        people: Number(people),
+        vehicle: (kind === "cab" && vehicle.trim()) || undefined,
         validFrom: new Date(validFrom).toISOString(),
         validUntil: new Date(validUntil).toISOString(),
         weekly: isWeekly ? { days, from, to } : undefined,
@@ -79,6 +83,26 @@ export const PassDialog: FC<PassDialogProps> = ({ onCreated, onClose }) => {
         value={visitorName}
         onChange={(event) => setVisitorName(event.target.value)}
       />
+      <div className="grid grid-cols-2 gap-3">
+        <Field
+          label="People"
+          type="number"
+          required
+          min={1}
+          max={20}
+          value={people}
+          onChange={(event) => setPeople(event.target.value)}
+        />
+        {kind === "cab" && (
+          <Field
+            label="Number Plate"
+            maxLength={20}
+            autoComplete="off"
+            value={vehicle}
+            onChange={(event) => setVehicle(event.target.value)}
+          />
+        )}
+      </div>
       <HomeSelect value={householdId} onChange={setHouseholdId} />
       <Switch
         label="Comes Regularly"

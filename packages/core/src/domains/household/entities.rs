@@ -2,6 +2,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::shared::errors::{DomainError, DomainResult};
+use crate::shared::labels::labels;
 use crate::shared::text;
 
 const LABEL_MAX: usize = 40;
@@ -65,9 +66,45 @@ fn valid_area(area: u32) -> DomainResult<u32> {
     }
 }
 
+/// What somebody is to a home. Everybody in it has the same rights; the gate and the household see
+/// who answered as what.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Relation {
+    Owner,
+    Tenant,
+    /// Lives with the owner or the tenant.
+    Family,
+}
+
+labels!(Relation {
+    Owner => "owner",
+    Tenant => "tenant",
+    Family => "family",
+});
+
+/// How somebody belongs to a home.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Membership {
+    pub relation: Relation,
+    /// Lives elsewhere. Only owners can.
+    pub absent: bool,
+}
+
+impl Membership {
+    pub fn new(relation: Relation, absent: bool) -> DomainResult<Self> {
+        if absent && relation != Relation::Owner {
+            return Err(
+                DomainError::validation("Only an owner can live elsewhere.").with_field("absent")
+            );
+        }
+        Ok(Self { relation, absent })
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Member {
     pub user_id: Uuid,
+    pub membership: Membership,
     pub since: Timestamp,
     /// `None` when the account is disabled.
     pub name: Option<String>,
@@ -79,10 +116,11 @@ pub struct HouseholdDetails {
     pub members: Vec<Member>,
 }
 
-/// A household the caller lives in.
+/// A household the caller belongs to.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Home {
     pub household: Household,
+    pub membership: Membership,
     /// When the caller joined. Visits before that belong to earlier residents.
     pub since: Timestamp,
 }
@@ -104,5 +142,12 @@ mod tests {
             ..HouseholdChange::default()
         };
         assert!(change.validate().is_err());
+    }
+
+    #[test]
+    fn only_owners_live_elsewhere() {
+        assert!(Membership::new(Relation::Owner, true).is_ok());
+        assert!(Membership::new(Relation::Tenant, true).is_err());
+        assert!(Membership::new(Relation::Family, false).is_ok());
     }
 }

@@ -115,7 +115,7 @@ impl PushRepository for SqlxPushRepository {
              WHERE kind = 'visitor_request' AND created_at > $1 \
                AND pushed_at IS NULL AND read_at IS NULL \
                AND EXISTS (SELECT FROM visitor_requests \
-                 WHERE visitor_requests.id = subject_id AND approved IS NULL) \
+                 WHERE visitor_requests.id = subject_id AND answer IS NULL) \
              RETURNING user_id, created_at",
         )
         .bind(since.to_sqlx())

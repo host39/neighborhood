@@ -8,6 +8,10 @@ export type PassCheckResponse = { allowed: boolean,
  */
 refusal: PassRefusal | null, 
 /**
+ * Why the visitor is on the watch list. It does not refuse them.
+ */
+warning: string | null, 
+/**
  * `null` when the code is unknown.
  */
 pass: GatePassResponse | null, };

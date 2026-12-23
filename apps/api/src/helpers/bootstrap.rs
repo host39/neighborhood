@@ -5,15 +5,15 @@ use std::sync::Arc;
 
 use axum::Router;
 use neighborhood_core::{
-    AmenityService, BillingService, BoxError, Clock, CommunityService, GateService, GateSettings,
-    HouseholdRepository, HouseholdService, NotificationService, PushSender, PushService, Residency,
-    SystemClock, TeamRepository, TeamService, TicketService,
+    AmenityService, BillingService, BoxError, Clock, CommunityService, GateDeskService,
+    GateService, GateSettings, HouseholdRepository, HouseholdService, NotificationService,
+    PushSender, PushService, Residency, SystemClock, TeamRepository, TeamService, TicketService,
 };
 use neighborhood_database::operations::migrate;
 use neighborhood_database::repositories::{
-    SqlxAmenityRepository, SqlxBillingRepository, SqlxCommunityRepository, SqlxGateRepository,
-    SqlxHouseholdRepository, SqlxNotificationRepository, SqlxPushRepository, SqlxTeamRepository,
-    SqlxTicketRepository,
+    SqlxAmenityRepository, SqlxBillingRepository, SqlxCommunityRepository, SqlxGateDeskRepository,
+    SqlxGateRepository, SqlxHouseholdRepository, SqlxNotificationRepository, SqlxPushRepository,
+    SqlxTeamRepository, SqlxTicketRepository,
 };
 use neighborhood_database::{DbPool, Env, NewsFeed};
 use neighborhood_logger::LoggerOptions;
@@ -96,6 +96,7 @@ pub fn wire(
     let households: Arc<dyn HouseholdRepository> =
         Arc::new(SqlxHouseholdRepository::new(db.clone()));
     let residency = Residency::new(Arc::clone(&households));
+    let gate_desk = Arc::new(SqlxGateDeskRepository::new(db.clone()));
     AppState {
         households: Arc::new(HouseholdService::new(
             Arc::clone(&households),
@@ -122,10 +123,16 @@ pub fn wire(
         )),
         gate: Arc::new(GateService::new(
             Arc::new(SqlxGateRepository::new(db.clone())),
+            gate_desk.clone(),
             households,
             accounts.clone(),
             Arc::clone(&clock),
             gate,
+        )),
+        gate_desk: Arc::new(GateDeskService::new(
+            gate_desk,
+            residency.clone(),
+            Arc::clone(&clock),
         )),
         community: Arc::new(CommunityService::new(
             Arc::new(SqlxCommunityRepository::new(db.clone())),

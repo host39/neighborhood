@@ -6,10 +6,11 @@ use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 use neighborhood_contracts::{
-    CreatePassRequest, CreateVisitorRequest, DecideVisitorRequest, DetailsResponse, ListResponse,
-    PassCheckResponse, PassCodeRequest, PassResponse, VisitResponse, VisitorRequestResponse,
+    AdmitPassRequest, CreatePassRequest, CreateVisitorRequest, DecideVisitorRequest,
+    DetailsResponse, ExpectedVisitorResponse, GateSummaryResponse, ListResponse, PassCheckResponse,
+    PassCodeRequest, PassResponse, VisitResponse, VisitorRequestResponse,
 };
-use neighborhood_core::{NewPass, Photo, RequestStatus};
+use neighborhood_core::{NewPass, NewRequest, PassKey, Photo};
 use neighborhood_middleware::{HttpError, JsonBody, PathParams, QueryParams, RawBody};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -19,7 +20,7 @@ use uuid::Uuid;
 
 use crate::config::AppState;
 use crate::helpers::auth::Caller;
-use crate::routes::convert::{self, Details, List, details, page};
+use crate::routes::convert::{self, Details, List, details, page, whole};
 use crate::routes::input::{Failures, Page};
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -28,11 +29,15 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(revoke_pass))
         .routes(routes!(check_pass))
         .routes(routes!(admit_pass))
+        .routes(routes!(expected))
+        .routes(routes!(summary))
         .routes(routes!(requests, ask))
         .routes(routes!(get_request))
         .routes(routes!(decide))
+        .routes(routes!(ring))
         .routes(routes!(admit_request))
         .routes(routes!(visits))
+        .routes(routes!(leave))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(photo, add_photo))
@@ -85,6 +90,8 @@ pub async fn create_pass(
         household_id: body.household_id,
         kind: convert::to_visitor_kind(body.kind),
         visitor_name: body.visitor_name,
+        people: body.people.unwrap_or(1),
+        vehicle: body.vehicle,
         valid_from: body.valid_from,
         valid_until: body.valid_until,
         weekly: body.weekly.map(convert::to_weekly).transpose()?,
@@ -127,27 +134,69 @@ pub async fn check_pass(
     Caller(caller): Caller,
     JsonBody(body): JsonBody<PassCodeRequest>,
 ) -> Result<Details<PassCheckResponse>, HttpError> {
-    let found = state.gate.check_pass(&caller, &body.code).await?;
+    let found = state
+        .gate
+        .check_pass(&caller, PassKey::Code(&body.code))
+        .await?;
     Ok(details(convert::pass_check(found)))
 }
 
-/// Gate staff only. Records the visit when the pass allows it.
+/// Gate staff only. Records the visit when the pass allows it. Name the pass by its code, or by
+/// its id from the expected visitors.
 #[utoipa::path(
     post,
     path = "/passes/admit",
     operation_id = "gate_admit_pass",
     tag = "gate",
     security(("bearerAuth" = [])),
-    request_body = PassCodeRequest,
+    request_body = AdmitPassRequest,
     responses((status = OK, description = "Whether the visitor came in", body = DetailsResponse<PassCheckResponse>), Failures)
 )]
 pub async fn admit_pass(
     State(state): State<AppState>,
     Caller(caller): Caller,
-    JsonBody(body): JsonBody<PassCodeRequest>,
+    JsonBody(body): JsonBody<AdmitPassRequest>,
 ) -> Result<Details<PassCheckResponse>, HttpError> {
-    let found = state.gate.admit_pass(&caller, &body.code).await?;
+    let key = body.pass_id.map_or_else(
+        || PassKey::Code(body.code.as_deref().unwrap_or_default()),
+        PassKey::Id,
+    );
+    let found = state.gate.admit_pass(&caller, key, body.gate_id).await?;
     Ok(details(convert::pass_check(found)))
+}
+
+/// Gate staff only. Everybody with a pass for today, by the time it starts to work.
+#[utoipa::path(
+    get,
+    path = "/passes/expected",
+    operation_id = "gate_expected",
+    tag = "gate",
+    security(("bearerAuth" = [])),
+    responses((status = OK, description = "Expected visitors, never with a code", body = ListResponse<ExpectedVisitorResponse>), Failures)
+)]
+pub async fn expected(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+) -> Result<List<ExpectedVisitorResponse>, HttpError> {
+    let found = state.gate.expected(&caller).await?;
+    Ok(whole(found, convert::expected_visitor))
+}
+
+/// Gate staff only.
+#[utoipa::path(
+    get,
+    path = "/gate/summary",
+    operation_id = "gate_summary",
+    tag = "gate",
+    security(("bearerAuth" = [])),
+    responses((status = OK, description = "The gate today", body = DetailsResponse<GateSummaryResponse>), Failures)
+)]
+pub async fn summary(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+) -> Result<Details<GateSummaryResponse>, HttpError> {
+    let summary = state.gate.summary(&caller).await?;
+    Ok(details(convert::gate_summary(summary)))
 }
 
 /// Gate staff see every request, residents those for their households.
@@ -192,14 +241,20 @@ pub async fn ask(
         .gate
         .request(
             &caller,
-            body.household_id,
-            convert::to_visitor_kind(body.kind),
-            &body.visitor_name,
-            body.note.as_deref(),
+            NewRequest {
+                household_id: body.household_id,
+                gate_id: body.gate_id,
+                kind: convert::to_visitor_kind(body.kind),
+                visitor_name: body.visitor_name,
+                phone: body.phone,
+                note: body.note,
+            },
         )
         .await?;
-    let request = convert::visitor_request((request, RequestStatus::Pending));
-    Ok((StatusCode::CREATED, details(request)))
+    Ok((
+        StatusCode::CREATED,
+        details(convert::visitor_request(request)),
+    ))
 }
 
 #[utoipa::path(
@@ -220,7 +275,26 @@ pub async fn get_request(
     Ok(details(convert::visitor_request(found)))
 }
 
-/// Only somebody who lives in the household. The first answer counts.
+/// Gate staff only. Asks the household again, once it had time to answer (`ringFrom`).
+#[utoipa::path(
+    post,
+    path = "/visitor-requests/{id}/ring",
+    operation_id = "gate_ring",
+    tag = "gate",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path)),
+    responses((status = OK, description = "The request", body = DetailsResponse<VisitorRequestResponse>), Failures)
+)]
+pub async fn ring(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Details<VisitorRequestResponse>, HttpError> {
+    let request = state.gate.ring(&caller, id).await?;
+    Ok(details(convert::visitor_request(request)))
+}
+
+/// Only somebody who belongs to the household. The first answer counts.
 #[utoipa::path(
     post,
     path = "/visitor-requests/{id}/decision",
@@ -237,7 +311,8 @@ pub async fn decide(
     PathParams(id): PathParams<Uuid>,
     JsonBody(body): JsonBody<DecideVisitorRequest>,
 ) -> Result<Details<VisitorRequestResponse>, HttpError> {
-    let decided = state.gate.decide(&caller, id, body.approved).await?;
+    let answer = convert::to_answer(body.answer);
+    let decided = state.gate.decide(&caller, id, answer).await?;
     Ok(details(convert::visitor_request(decided)))
 }
 
@@ -277,6 +352,25 @@ pub async fn visits(
 ) -> Result<List<VisitResponse>, HttpError> {
     let found = state.gate.visits(&caller, paging.options()?).await?;
     Ok(page(found, convert::visit))
+}
+
+/// Gate staff only. The first time counts.
+#[utoipa::path(
+    post,
+    path = "/visits/{id}/leave",
+    operation_id = "gate_leave",
+    tag = "gate",
+    security(("bearerAuth" = [])),
+    params(("id" = Uuid, Path)),
+    responses((status = OK, description = "The visitor left", body = DetailsResponse<VisitResponse>), Failures)
+)]
+pub async fn leave(
+    State(state): State<AppState>,
+    Caller(caller): Caller,
+    PathParams(id): PathParams<Uuid>,
+) -> Result<Details<VisitResponse>, HttpError> {
+    let visit = state.gate.leave(&caller, id).await?;
+    Ok(details(convert::visit(visit)))
 }
 
 /// The visitor's photo, for gate staff and the household.
@@ -451,7 +545,7 @@ mod tests {
         c.delete(&c.admin, &member).await;
         assert_eq!(admit(&c, &orphaned).await, "revoked");
         assert!(c.get(&c.arun, "/api/passes").await.items().is_empty());
-        c.put(&c.admin, &member, None).await;
+        c.join(&member).await;
 
         let disabled = pass(&c, None).await;
         let account = format!("/api/admin/users/{}", c.asha.id);
@@ -512,7 +606,7 @@ mod tests {
         c.post(&c.gate, &admit, json!({}))
             .await
             .refused(StatusCode::UNPROCESSABLE_ENTITY, "REQUEST_NOT_APPROVED");
-        let yes = json!({ "approved": true });
+        let yes = json!({ "answer": "let_in" });
         for person in [&c.ravi, &c.gate, &c.admin, &c.newcomer] {
             c.post(person, &decision, yes.clone())
                 .await
@@ -521,7 +615,7 @@ mod tests {
         let decided = c.post(&c.arun, &decision, yes).await;
         assert_eq!(decided.data(StatusCode::OK)["status"], "approved");
         let late = c
-            .post(&c.asha, &decision, json!({ "approved": false }))
+            .post(&c.asha, &decision, json!({ "answer": "deny" }))
             .await;
         late.refused(StatusCode::UNPROCESSABLE_ENTITY, "REQUEST_CLOSED");
         assert_eq!(late.body["details"]["status"], "approved");
@@ -547,8 +641,8 @@ mod tests {
         let c = Community::new(db).await;
         let uri = format!("/api/visitor-requests/{}/decision", id(&ask(&c).await));
         let (yes, no) = tokio::join!(
-            c.post(&c.asha, &uri, json!({ "approved": true })),
-            c.post(&c.arun, &uri, json!({ "approved": false }))
+            c.post(&c.asha, &uri, json!({ "answer": "let_in" })),
+            c.post(&c.arun, &uri, json!({ "answer": "deny" }))
         );
         let mut statuses = [yes.status, no.status];
         statuses.sort_unstable();
@@ -564,7 +658,7 @@ mod tests {
         c.post(
             &c.asha,
             &format!("{first}/decision"),
-            json!({ "approved": true }),
+            json!({ "answer": "let_in" }),
         )
         .await
         .refused(StatusCode::UNPROCESSABLE_ENTITY, "REQUEST_CLOSED");
@@ -577,7 +671,7 @@ mod tests {
         c.post(
             &c.asha,
             &format!("{second}/decision"),
-            json!({ "approved": true }),
+            json!({ "answer": "let_in" }),
         )
         .await
         .data(StatusCode::OK);
@@ -636,14 +730,14 @@ mod tests {
         assert_eq!(admit(&c, &pass(&c, None).await).await, json!(null));
         c.clock.advance(5);
         let member = format!("/api/households/{}/members/{}", c.a101, c.newcomer.id);
-        c.put(&c.admin, &member, None).await;
+        c.join(&member).await;
         c.get(&c.newcomer, &earlier)
             .await
             .refused(StatusCode::NOT_FOUND, "ENTITY_NOT_FOUND");
         c.post(
             &c.newcomer,
             &format!("{earlier}/decision"),
-            json!({ "approved": true }),
+            json!({ "answer": "let_in" }),
         )
         .await
         .refused(StatusCode::NOT_FOUND, "ENTITY_NOT_FOUND");

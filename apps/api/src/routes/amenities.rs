@@ -338,7 +338,7 @@ mod tests {
         }
         for home in &homes {
             let member = format!("/api/households/{home}/members/{}", c.asha.id);
-            c.put(&c.admin, &member, None).await;
+            c.join(&member).await;
         }
         let requests: Vec<_> = homes
             .iter()

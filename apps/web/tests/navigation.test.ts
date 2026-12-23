@@ -18,7 +18,7 @@ test("shows each role only its own pages", () => {
   expect(resident).toContain(path.passes);
   expect(resident).not.toContain(path.households);
   expect(resident).not.toContain(path.gate);
-  expect(places({ isGate: true })).toEqual([path.home, path.checkPass, path.gate]);
+  expect(places({ isGate: true })).toEqual([path.home, path.checkPass, path.expected, path.gate]);
   expect(places(ADMINISTRATOR)).not.toContain(path.passes);
   expect(places({ ...ADMINISTRATOR, isResident: true })).toContain(path.passes);
   const committee = places({ isOnCommittee: true });

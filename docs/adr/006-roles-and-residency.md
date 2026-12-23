@@ -15,7 +15,9 @@ Three kinds of people use the app. Gate staff must check visitors without readin
 - **The committee runs the community without the money and the accounts.** It manages amenities, announcements, posts and the help desk, and reads the bills. Only administrators set rates, issue bills, mark them as paid, and manage households and accounts.
 - **Maintenance staff see the tickets they have**, and nothing else unless they live here too. They cannot close, hand over or rank a ticket.
 - **A resident is an account in a household.** The role alone opens nothing. An administrator adds the account to one or more households, and only then do bills, amenities, neighbors and the rest answer. A new sign-up and somebody who moved out are in the same position.
+- **Owner, tenant and family have the same rights.** A membership says what somebody is to the home, and whether an owner lives elsewhere. It decides who is asked about a visitor and what the log says about the answer, and opens or closes nothing. An owner who should see less is not a member.
 - **Rights follow the stay.** Residents see no visitors from before they moved in. A pass stops working when the person who made it leaves the household or their account is disabled, and when the household is archived, so it never lets anybody in to the next residents.
+- **The committee decides how the gate works**, with its gates and its rules. Only administrators keep the watch list, because it names people.
 - **Only residents answer for a visitor.** Neither gate staff nor an administrator can approve a request in a household's name.
 - **Hidden means missing.** A record of another household answers `404`, the same as one that does not exist.
 - One type, `Residency` in core, answers who lives where, so the rule cannot drift between services.
