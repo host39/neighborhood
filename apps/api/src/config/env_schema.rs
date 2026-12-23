@@ -9,6 +9,18 @@ use neighborhood_push::{Contact, PushConfig, VapidKey};
 
 use crate::helpers::auth::IdentityConfig;
 
+/// RSAuth's secrets in `.env.sample`, which everyone can read.
+const SAMPLE_AUTH: [(&str, &str); 4] = [
+    ("AUTH_SETUP_TOKEN", "local-setup-token-change-me"),
+    (
+        "AUTH_ENCRYPTION_KEY",
+        "toVH6mF5tLh_wEFpIkuN6xDUtFLanWvwqoTCtDy-Jv4",
+    ),
+    ("AUTH_OPAQUE_SETUP", SAMPLE_OPAQUE_SETUP),
+    ("AUTH_OPAQUE_SETUP_PREVIOUS", SAMPLE_OPAQUE_SETUP),
+];
+const SAMPLE_OPAQUE_SETUP: &str = "opaque-v1:WSw6lCyyEEoHyikgt6hWSW033-5axKpy4QWJ1qzT1a5bCf5kzdEXv0u7a6vjDeCTLe49zMWiX5eRwSX0gw7ttvORLrbRslVGBMpL4pa36zFGaCeT5N3KEMiE0BZQCtMB_kVfN2y4Cv2Y__Bh7NAEhfM30T20zxf4f4xF8OODS1w";
+
 #[derive(Clone, Debug)]
 pub struct AppConfig {
     pub environment: Environment,
@@ -70,6 +82,15 @@ impl AppConfig {
         let identity = IdentityConfig::parse(env);
         for field in identity.as_ref().err().into_iter().flatten() {
             parser.reject(field);
+        }
+        if !environment.is_local() {
+            for (name, sample) in SAMPLE_AUTH {
+                // RSAuth also reads padded base64url.
+                let value = parser.optional(name).unwrap_or_default();
+                if value.trim_end_matches('=') == sample {
+                    parser.reject(name);
+                }
+            }
         }
         parser.finish(INVALID)?;
         let invalid = |fields: Vec<&'static str>| EnvError {
@@ -186,6 +207,19 @@ mod tests {
             .chain(extra)
             .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn refuses_the_sample_auth_secrets_outside_local() {
+        let sample = include_str!("../../.env.sample");
+        for (name, value) in SAMPLE_AUTH {
+            let parse = |environment| {
+                AppConfig::parse(&env(&[("ENVIRONMENT", environment), (name, value)]))
+            };
+            assert!(parse("local").is_ok(), "{name}");
+            assert_eq!(parse("production").expect_err("refused").fields, [name]);
+            assert!(sample.contains(&format!("{}={value}\n", name.trim_end_matches("_PREVIOUS"))));
+        }
     }
 
     #[test]

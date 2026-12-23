@@ -80,7 +80,7 @@ Sign-in is [rsauth](https://github.com/atb00ker/rsauth) with passwords (OPAQUE: 
 | --- | --- | --- | --- |
 | `AUTH_OPAQUE_SETUP` | Yes | none | The root secret of password sign-in. Make one with `server opaque-setup`. Every password stops working when it is lost, so back it up apart from the database |
 | `AUTH_ENCRYPTION_KEY` | Yes | none | Seals people's names in the database: 32 random bytes as base64url (`openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`) |
-| `AUTH_SETUP_TOKEN` | No | random, logged once | Proves that whoever registers the first account, the administrator, runs the server |
+| `AUTH_SETUP_TOKEN` | No | random, logged once | Proves that whoever registers the first account, the administrator, runs the server. The sample's value is refused outside `local` |
 | `AUTH_REGISTRATION` | No | `off` | `open` lets people sign up by themselves, `pending` after an administrator approves. Without a household, a new account sees nothing of the community |
 | `AUTH_TRUSTED_PROXIES` | No | none | Addresses of reverse proxies whose `X-Forwarded-For` counts for the limits per address |
 
