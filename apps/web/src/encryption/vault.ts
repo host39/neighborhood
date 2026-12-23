@@ -279,8 +279,12 @@ export async function startVault(
 }
 
 async function updateVault(write: (header: string) => string): Promise<void> {
+  const { username } = currentAccount();
   const header = JSON.stringify(await fetchVault());
-  await changeVault(JSON.parse(attempt(() => write(header))));
+  const body = JSON.parse(attempt(() => write(header)));
+  await changeVault(body);
+  // A server that keeps the earlier vault after this answer is not believed.
+  writeEpoch(username, Math.max(readEpoch(username), body.epoch + 1));
 }
 
 export async function newRecoveryKey(): Promise<string> {

@@ -10,6 +10,7 @@ import {
   connectVault,
   disconnectVault,
   getVault,
+  replaceRecoveryKey,
   unlockWithRecoveryKey,
 } from "@web/encryption/vault";
 
@@ -171,6 +172,15 @@ test("an earlier vault does not come back", async () => {
   await start();
   header = { ...header, epoch: 2 };
   await connectVault(ME, "Jane");
+  await expect(unlockWithRecoveryKey(recoveryKey)).rejects.toThrow();
+});
+
+test("a server that says that the recovery key changed cannot keep the earlier one", async () => {
+  await start();
+  // The server of this test answers without changing the vault.
+  await replaceRecoveryKey(newRecoveryKey());
+  await connectVault(ME, "Jane");
+  expect(getVault().lock).not.toBe("open");
   await expect(unlockWithRecoveryKey(recoveryKey)).rejects.toThrow();
 });
 
