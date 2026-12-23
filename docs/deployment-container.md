@@ -74,7 +74,7 @@ make wasm
 PUBLIC_API_URL=https://api.example.com pnpm --filter @neighborhood/web build
 ```
 
-Serve `apps/web/dist` from a static host over HTTPS. Browsers offer the camera, push and the installed app only there.
+Serve `apps/web/dist` from a static host over HTTPS. Browsers offer the camera, push and the installed app only there. [pwa.md](pwa.md#serving-it) has the headers.
 
 - Answer every path outside `/static/` that is no file with `index.html`, for client-side routes.
 - Files under `/static/` have their hash in the name, so they can be cached for a year. Send everything else with `Cache-Control: no-cache`.

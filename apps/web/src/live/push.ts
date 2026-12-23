@@ -3,7 +3,8 @@
 import { subscribePush, unsubscribePush } from "@web/api/routes/notifications";
 import { log } from "@web/logging";
 
-const WORKER = "/push.js";
+/** The worker of the app (`pwa/worker.js`), which loads `public/push.js`. */
+const WORKER = "/service-worker.js";
 
 export type PushState = "unsupported" | "denied" | "off" | "on";
 
@@ -15,7 +16,7 @@ function decodeKey(key: string): Uint8Array<ArrayBuffer> {
 }
 
 async function subscription(): Promise<PushSubscription | undefined> {
-  const registration = await navigator.serviceWorker.getRegistration(WORKER);
+  const registration = await navigator.serviceWorker.getRegistration();
   return (await registration?.pushManager.getSubscription()) ?? undefined;
 }
 
@@ -41,7 +42,7 @@ export async function turnOnPush(publicKey: string): Promise<void> {
   if ((await Notification.requestPermission()) !== "granted") {
     return;
   }
-  await navigator.serviceWorker.register(WORKER);
+  await navigator.serviceWorker.register(WORKER, { updateViaCache: "none" });
   const { pushManager } = await navigator.serviceWorker.ready;
   const applicationServerKey = decodeKey(publicKey);
   await register(await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }));
