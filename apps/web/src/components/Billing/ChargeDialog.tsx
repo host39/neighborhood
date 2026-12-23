@@ -38,7 +38,7 @@ export const ChargeDialog: FC<ChargeDialogProps> = ({ charge, currency, onClose 
       <Field
         label="Name"
         required
-        maxLength={60}
+        maxLength={40}
         placeholder="Water"
         data-focus
         value={name}

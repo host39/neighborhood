@@ -10,11 +10,15 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 | Say who lives where | Done: `/api/households/{id}/members`. One person can belong to several households |
 | Set a monthly rate for a square foot | Done: `/api/rates/{month}`, from that month until a later rate |
 | Issue bills, understandable from rate and area | Done: `/api/bills/issue`. Each bill keeps its area, rate and amount. Running it again bills nobody twice, and a wrong bill can be voided with a reason |
-| Payments, due dates and accounting | Deferred: not specified |
-| Open help-desk tickets | Done: `/api/tickets`, private to the author and the administrators |
-| Tell administrators about new tickets | Done: every administrator gets a notification when the author opens a ticket or opens it again, and can turn that off in `/api/settings` |
+| Extra charges, due dates and late fees | Done: `/api/billing/charges` and `/api/billing/terms`. New bills take them over, and issued ones keep what they were made with |
+| Payments | Done as bookkeeping: administrators mark a bill as paid, or take that back, at `/api/bills/{id}/payment`. No money moves through the app |
+| Reminders | Done: by hand at `/api/bills/{id}/reminder`, and once by itself some days before the due date |
+| Accounting | Deferred: not specified |
+| Open help-desk tickets | Done: `/api/tickets` with a category and urgency, private to the author, the committee and whoever has the ticket |
+| Give tickets to people | Done: the committee assigns a ticket to one of its own or to maintenance staff, who see only their tickets ([ADR-006](../adr/006-roles-and-residency.md)) |
+| Tell administrators about new tickets | Done: every administrator and committee member gets a notification when the author opens a ticket or opens it again, and can turn that off in `/api/settings` |
 | Add amenities and reserve them | Done: `/api/amenities`, `/api/slots`, `/api/reservations` |
-| Capacity and timing rules | Done with a simple default: administrators publish slots with a number of places, and a household takes one place in a slot |
+| Capacity and timing rules | Done with a simple default: the committee publishes slots with a number of places, and a household takes one place in a slot |
 
 ## At the Gate
 
@@ -36,7 +40,7 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 | Messages on by default, with opting out and blocking | Done: a message to somebody who blocked the sender or turned messages off is refused, not hidden |
 | Calls off by default | Done: "calls" shows the person's phone number to neighbors. Calls inside the app are deferred: not specified |
 | Community and resident posts | Done: `/api/posts` |
-| Administrators' posts notify by default, neighbors' only when followed | Done: `/api/settings` and `/api/directory/{userId}/follow` |
+| Announcements notify by default, neighbors' only when followed | Done: `/api/settings` and `/api/directory/{userId}/follow` |
 
 ## The Product
 
@@ -47,7 +51,7 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 
 ## Left Out of the Screens
 
-The designs show more than the requirements ask for. These have no data behind them yet: payments and due dates, one search over everything, a list of visitors expected today, several gates, people assigned to tickets and passes as QR codes.
+The designs show more than the requirements ask for. These have no data behind them yet: one search over everything, a list of visitors expected today, several gates and passes as QR codes.
 
 Optional hardening waits for a decision in [#17](https://github.com/host39/neighborhood/issues/17).
 
@@ -64,4 +68,8 @@ These were not specified. Each is one constant or setting.
 | Ten devices for each person are told by push, and one is forgotten after 90 days without the app opening | `packages/core/src/domains/push/service.rs` |
 | Messages are locked again when the app is opened anew, unless a person keeps them unlocked in that browser | `apps/web/src/encryption/vault.ts` |
 | 20 messages a minute for each sender | `packages/core/src/domains/community/service.rs` |
+| Bills are due on day 10, without a late fee, with a reminder 2 days before. Administrators change all three | `packages/core/src/domains/billing/entities.rs` |
+| A due date is never in the past: bills issued after this month's due day are due next month | `packages/core/src/domains/billing/entities.rs` |
+| One reminder a day by hand for each bill, and at most five extra charges | `packages/core/src/domains/billing/service.rs` |
+| Bookings need no approval. The committee manages the slots | `packages/core/src/domains/amenity/service.rs` |
 | Slots last at most 24 hours and are published at most a year ahead | `packages/core/src/domains/amenity/entities.rs` |
