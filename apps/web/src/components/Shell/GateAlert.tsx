@@ -1,24 +1,17 @@
 import type { VisitorRequestResponse } from "@neighborhood/contracts";
-import { decideRequest, fetchRequests } from "@web/api/routes/gate";
-import Button from "@web/components/Button/Button";
+import { fetchRequests } from "@web/api/routes/gate";
+import { AnswerButtons } from "@web/components/Gate/AnswerButtons";
 import { VisitorPhoto } from "@web/components/Gate/VisitorPhoto";
-import { Notice } from "@web/components/Notice/Notice";
 import { formatTime, KIND_LABELS } from "@web/format";
-import { useAction } from "@web/hooks/useAction";
-import { useMinutes } from "@web/hooks/useMinutes";
 import { useRemote } from "@web/hooks/useRemote";
-import { touch, useLive } from "@web/live/events";
+import { MINUTE_MS, useTicks } from "@web/hooks/useTicks";
+import { useLive } from "@web/live/events";
 import { useSession } from "@web/session/context";
 import type { FC } from "react";
 
 const WAITING_MAX = 20;
 
 const Waiting: FC<{ request: VisitorRequestResponse }> = ({ request }) => {
-  const { isRunning, error, run } = useAction();
-  const decide = async (approved: boolean) => {
-    await run(() => decideRequest(request.id, approved));
-    touch("visitors");
-  };
   return (
     <li className="rounded-[10px] border-2 border-warning bg-surface p-4">
       <h2 className="mb-2 font-semibold">Somebody Is at the Gate</h2>
@@ -30,22 +23,11 @@ const Waiting: FC<{ request: VisitorRequestResponse }> = ({ request }) => {
             {KIND_LABELS[request.kind]} for {request.householdLabel},{" "}
             {formatTime(request.createdAt)}
           </p>
+          {request.phone && <p className="text-xs text-muted">{request.phone}</p>}
           {request.note && <p className="mt-1 break-words">{request.note}</p>}
         </div>
-        <div className="flex gap-2 max-sm:w-full max-sm:*:flex-1">
-          <Button variant="secondary" disabled={isRunning} onClick={() => decide(false)}>
-            Deny
-          </Button>
-          <Button disabled={isRunning} onClick={() => decide(true)}>
-            Let In
-          </Button>
-        </div>
+        <AnswerButtons request={request} />
       </div>
-      {error && (
-        <div className="mt-3">
-          <Notice tone="error">{error}</Notice>
-        </div>
-      )}
     </li>
   );
 };
@@ -58,7 +40,7 @@ export const GateAlert: FC = () => {
   const mine = (data?.items ?? []).filter(({ householdId }) =>
     homes.some((home) => home.id === householdId)
   );
-  const minutes = useMinutes(mine.length > 0);
+  const minutes = useTicks(mine.length > 0, MINUTE_MS);
   // A request ends by itself after a while, which no event tells.
   const waiting = mine.filter((request) => isOpen(request, minutes));
   if (waiting.length === 0) {

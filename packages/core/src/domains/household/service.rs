@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::domains::household::entities::{Home, Household, HouseholdChange, HouseholdDetails};
+use crate::domains::household::entities::{
+    Home, Household, HouseholdChange, HouseholdDetails, Membership,
+};
 use crate::domains::household::repository::HouseholdRepository;
 use crate::domains::household::residency::Residency;
 use crate::ports::accounts::Accounts;
@@ -99,7 +101,14 @@ impl HouseholdService {
             .ok_or_else(|| missing(id))
     }
 
-    pub async fn add_member(&self, actor: &Actor, id: Uuid, user_id: Uuid) -> DomainResult<()> {
+    /// Adds a member, or changes how one belongs to the home.
+    pub async fn save_member(
+        &self,
+        actor: &Actor,
+        id: Uuid,
+        user_id: Uuid,
+        membership: Membership,
+    ) -> DomainResult<()> {
         actor.require_administrator()?;
         self.find(id).await?;
         let accounts = self.accounts.active(&[user_id]).await?;
@@ -113,7 +122,7 @@ impl HouseholdService {
             ));
         }
         self.households
-            .add_member(id, user_id, self.clock.now())
+            .save_member(id, user_id, membership, self.clock.now())
             .await
     }
 

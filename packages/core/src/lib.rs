@@ -27,13 +27,15 @@ pub use crate::domains::community::{
     NeighborRecord, Post, PostView, SealedMessage, SettingsChange, Tie,
 };
 pub use crate::domains::gate::{
-    GateRepository, GateService, GateSettings, ImageKind, NewPass, Pass, PassAssessment,
-    PassStanding, Photo, Refusal, RequestFilter, RequestStatus, Visit, VisitFilter, VisitorKind,
-    VisitorRequest, VisitorScope, WeeklyWindow,
+    Answer, Decision, ExpectedVisitor, Gate, GateChange, GateDeskRepository, GateDeskService,
+    GateRepository, GateRules, GateService, GateSettings, GateSummary, ImageKind, NewPass,
+    NewRequest, Pass, PassAssessment, PassKey, PassStanding, Photo, Refusal, RequestFilter,
+    RequestStatus, RequestView, Visit, VisitFilter, VisitorKind, VisitorRequest, VisitorScope,
+    WatchEntry, WeeklyWindow,
 };
 pub use crate::domains::household::{
     Home, Household, HouseholdChange, HouseholdDetails, HouseholdRepository, HouseholdService,
-    Member, Residency,
+    Member, Membership, Relation, Residency,
 };
 pub use crate::domains::notification::{
     News, Notification, NotificationKind, NotificationRepository, NotificationService, notify,

@@ -6,6 +6,7 @@ import { CURRENCY, RateDialog } from "@web/components/Billing/RateDialog";
 import { TermsForm } from "@web/components/Billing/TermsForm";
 import Button from "@web/components/Button/Button";
 import { LineIcon } from "@web/components/Icon/LineIcon";
+import { BackLink } from "@web/components/Layout/BackLink";
 import { Page } from "@web/components/Layout/Page";
 import { PageHeader } from "@web/components/Layout/PageHeader";
 import { PageTitle } from "@web/components/Layout/PageTitle";
@@ -20,7 +21,6 @@ import { useRemote } from "@web/hooks/useRemote";
 import { touch, useLive } from "@web/live/events";
 import path from "@web/routes/path";
 import { type FC, useState } from "react";
-import { Link } from "react-router-dom";
 
 const RATES = 3;
 
@@ -38,13 +38,7 @@ const BillingSettingsPage: FC = () => {
   return (
     <Page>
       <PageTitle page="Billing Settings" />
-      <Link
-        to={path.bills}
-        className="-ml-2 mb-2 inline-flex h-10 items-center gap-1.5 rounded-md px-2 font-medium text-muted hover:bg-hover lg:h-8"
-      >
-        <LineIcon name="back" className="size-4" />
-        Billing
-      </Link>
+      <BackLink to={path.bills}>Billing</BackLink>
       <PageHeader title="Billing Settings" />
       <div className="flex max-w-2xl flex-col gap-8">
         <Section title="Maintenance Rate">

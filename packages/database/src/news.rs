@@ -3,7 +3,7 @@
 //! the database.
 
 use jiff::Timestamp;
-use neighborhood_core::{DomainError, DomainResult, News, Notification, NotificationKind};
+use neighborhood_core::{Answer, DomainError, DomainResult, News, Notification, NotificationKind};
 use serde::Deserialize;
 use sqlx::postgres::{PgListener, PgPoolOptions};
 use uuid::Uuid;
@@ -26,7 +26,7 @@ enum Payload {
     },
     VisitorAnswer {
         request_id: Uuid,
-        approved: bool,
+        answer: String,
     },
     Message {
         sender_id: Uuid,
@@ -54,12 +54,10 @@ fn news(payload: &str) -> DomainResult<News> {
             created_at,
             read_at: None,
         }),
-        Payload::VisitorAnswer {
+        Payload::VisitorAnswer { request_id, answer } => News::VisitorAnswer {
             request_id,
-            approved,
-        } => News::VisitorAnswer {
-            request_id,
-            approved,
+            answer: Answer::parse(&answer)
+                .ok_or_else(|| DomainError::internal(UNREADABLE, "unknown answer"))?,
         },
         Payload::Message {
             sender_id,

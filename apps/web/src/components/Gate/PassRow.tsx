@@ -5,7 +5,14 @@ import { PassCode } from "@web/components/Gate/PassCode";
 import { Pill, type Tone } from "@web/components/Lists/Pill";
 import { Row } from "@web/components/Lists/Row";
 import { FormDialog } from "@web/components/Modal/FormDialog";
-import { formatSpan, formatWeekly, KIND_LABELS, type PassState, passState } from "@web/format";
+import {
+  formatParty,
+  formatSpan,
+  formatWeekly,
+  KIND_LABELS,
+  type PassState,
+  passState,
+} from "@web/format";
 import { touch } from "@web/live/events";
 import { type FC, useState } from "react";
 
@@ -27,7 +34,7 @@ export const PassRow: FC<{ pass: PassResponse }> = ({ pass }) => {
   return (
     <>
       <Row
-        title={pass.visitorName}
+        title={formatParty(pass.visitorName, pass.people)}
         detail={`${KIND_LABELS[pass.kind]} for ${pass.householdLabel}, ${when}`}
         end={
           <>

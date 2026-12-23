@@ -64,6 +64,7 @@ both_ways!(TicketCategory: to_ticket_category, ticket_category {
 });
 both_ways!(PaymentMethod: to_payment_method, payment_method { Upi, Bank, Cash, Cheque, Other });
 both_ways!(ChargeBasis: to_charge_basis, charge_basis { Home, Area });
+both_ways!(Relation: to_relation, relation { Owner, Tenant, Family });
 both_ways!(VisitorKind: to_visitor_kind, visitor_kind { Guest, Delivery, Cab, Help });
 
 pub fn role(role: core::Role) -> wire::Role {
@@ -81,6 +82,8 @@ pub fn home(home: core::Home) -> wire::HomeResponse {
         id: home.household.id,
         label: home.household.label,
         area: home.household.area,
+        relation: relation(home.membership.relation),
+        absent: home.membership.absent,
         since: home.since,
     }
 }
@@ -99,6 +102,8 @@ pub fn household_details(found: core::HouseholdDetails) -> wire::HouseholdDetail
     let member = |member: core::Member| wire::MemberResponse {
         user_id: member.user_id,
         name: member.name,
+        relation: relation(member.membership.relation),
+        absent: member.membership.absent,
         since: member.since,
     };
     wire::HouseholdDetailsResponse {
@@ -303,6 +308,14 @@ pub fn ticket_details(found: core::TicketDetails) -> wire::TicketDetailsResponse
     }
 }
 
+pub fn to_answer(answer: wire::VisitorAnswer) -> core::Answer {
+    match answer {
+        wire::VisitorAnswer::LetIn => core::Answer::LetIn,
+        wire::VisitorAnswer::LeaveAtGate => core::Answer::LeaveAtGate,
+        wire::VisitorAnswer::Deny => core::Answer::Deny,
+    }
+}
+
 pub fn to_weekly(hours: wire::WeeklyHours) -> DomainResult<core::WeeklyWindow> {
     let day = |day| match day {
         wire::Weekday::Monday => CivilDay::Monday,
@@ -345,6 +358,8 @@ pub fn pass(pass: core::Pass) -> wire::PassResponse {
         created_by: pass.created_by,
         kind: visitor_kind(pass.kind),
         visitor_name: pass.visitor_name,
+        people: pass.people,
+        vehicle: pass.vehicle,
         code: pass.code,
         valid_from: pass.valid_from,
         valid_until: pass.valid_until,
@@ -367,41 +382,113 @@ pub fn pass_check(found: core::PassAssessment) -> wire::PassCheckResponse {
     wire::PassCheckResponse {
         allowed: found.refusal.is_none(),
         refusal: found.refusal.map(refusal),
-        pass: found.pass.map(|pass| wire::GatePassResponse {
-            id: pass.id,
-            household_id: pass.household_id,
-            household_label: pass.household_label,
-            kind: visitor_kind(pass.kind),
-            visitor_name: pass.visitor_name,
-            valid_from: pass.valid_from,
-            valid_until: pass.valid_until,
-            weekly: pass.weekly.map(weekly),
-        }),
+        warning: found.warning,
+        pass: found.pass.map(gate_pass),
     }
 }
 
-pub fn visitor_request(
-    (request, status): (core::VisitorRequest, core::RequestStatus),
-) -> wire::VisitorRequestResponse {
+fn gate_pass(pass: core::Pass) -> wire::GatePassResponse {
+    wire::GatePassResponse {
+        id: pass.id,
+        household_id: pass.household_id,
+        household_label: pass.household_label,
+        kind: visitor_kind(pass.kind),
+        visitor_name: pass.visitor_name,
+        people: pass.people,
+        vehicle: pass.vehicle,
+        valid_from: pass.valid_from,
+        valid_until: pass.valid_until,
+        weekly: pass.weekly.map(weekly),
+    }
+}
+
+pub fn expected_visitor(visitor: core::ExpectedVisitor) -> wire::ExpectedVisitorResponse {
+    wire::ExpectedVisitorResponse {
+        pass: gate_pass(visitor.pass),
+        arrived_at: visitor.arrived_at,
+        warning: visitor.warning,
+    }
+}
+
+pub fn gate_summary(summary: core::GateSummary) -> wire::GateSummaryResponse {
+    wire::GateSummaryResponse {
+        inside: summary.inside,
+        waiting: summary.waiting,
+        denied: summary.denied,
+        expected: summary.expected,
+    }
+}
+
+pub fn gate(gate: core::Gate) -> wire::GateResponse {
+    wire::GateResponse {
+        id: gate.id,
+        name: gate.name,
+        created_at: gate.created_at,
+        closed_at: gate.closed_at,
+    }
+}
+
+pub fn gate_rules(rules: core::GateRules) -> wire::GateRules {
+    wire::GateRules {
+        call_after: rules.call_after,
+        ask_absent_owners: rules.ask_absent_owners,
+        leave_at_gate: rules.leave_at_gate,
+    }
+}
+
+pub fn to_gate_rules(rules: wire::GateRules) -> core::GateRules {
+    core::GateRules {
+        call_after: rules.call_after,
+        ask_absent_owners: rules.ask_absent_owners,
+        leave_at_gate: rules.leave_at_gate,
+    }
+}
+
+pub fn watch_entry(entry: core::WatchEntry) -> wire::WatchEntryResponse {
+    wire::WatchEntryResponse {
+        id: entry.id,
+        name: entry.name,
+        phone: entry.phone,
+        reason: entry.reason,
+        added_by: entry.added_by,
+        created_at: entry.created_at,
+    }
+}
+
+pub fn visitor_request(view: core::RequestView) -> wire::VisitorRequestResponse {
+    let core::RequestView {
+        request,
+        status,
+        ring_from,
+        warning,
+    } = view;
+    let decision = request.decision;
     wire::VisitorRequestResponse {
         id: request.id,
         household_id: request.household_id,
         household_label: request.household_label,
         kind: visitor_kind(request.kind),
         visitor_name: request.visitor_name,
+        gate_id: request.gate_id,
+        phone: request.phone,
         note: request.note,
         status: match status {
             core::RequestStatus::Pending => wire::VisitorRequestStatus::Pending,
             core::RequestStatus::Approved => wire::VisitorRequestStatus::Approved,
+            core::RequestStatus::LeftAtGate => wire::VisitorRequestStatus::LeftAtGate,
             core::RequestStatus::Denied => wire::VisitorRequestStatus::Denied,
             core::RequestStatus::Expired => wire::VisitorRequestStatus::Expired,
             core::RequestStatus::Admitted => wire::VisitorRequestStatus::Admitted,
         },
         has_photo: request.has_photo,
         created_at: request.created_at,
-        decided_at: request.decided_at,
-        decided_by: request.decided_by,
+        decided_at: decision.map(|decision| decision.at),
+        decided_by: decision.and_then(|decision| decision.by),
+        answered_as: decision.map(|decision| relation(decision.answered_as)),
         admitted_at: request.admitted_at,
+        rung_at: request.rung_at,
+        ring_from,
+        warning,
     }
 }
 
@@ -412,10 +499,14 @@ pub fn visit(visit: core::Visit) -> wire::VisitResponse {
         household_label: visit.household_label,
         pass_id: visit.pass_id,
         request_id: visit.request_id,
+        gate_id: visit.gate_id,
         admitted_by: visit.admitted_by,
+        answered_as: visit.answered_as.map(relation),
         kind: visitor_kind(visit.kind),
         visitor_name: visit.visitor_name,
+        people: visit.people,
         entered_at: visit.entered_at,
+        left_at: visit.left_at,
     }
 }
 
@@ -481,15 +572,12 @@ pub fn live_event(news: &core::News, caller: &core::Actor) -> wire::LiveEvent {
         core::News::Notification(notification) => wire::LiveEvent::Notification {
             notification: self::notification(notification.clone()),
         },
-        core::News::VisitorAnswer {
-            request_id,
-            approved,
-        } => wire::LiveEvent::VisitorAnswer {
+        core::News::VisitorAnswer { request_id, answer } => wire::LiveEvent::VisitorAnswer {
             request_id: *request_id,
-            status: if *approved {
-                wire::VisitorRequestStatus::Approved
-            } else {
-                wire::VisitorRequestStatus::Denied
+            status: match answer {
+                core::Answer::LetIn => wire::VisitorRequestStatus::Approved,
+                core::Answer::LeaveAtGate => wire::VisitorRequestStatus::LeftAtGate,
+                core::Answer::Deny => wire::VisitorRequestStatus::Denied,
             },
         },
         core::News::Message {

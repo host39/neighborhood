@@ -5,7 +5,9 @@ import BillsPage from "@web/routes/bills/page";
 import BillingSettingsPage from "@web/routes/bills/settings/page";
 import CheckPage from "@web/routes/check/page";
 import DirectoryPage from "@web/routes/directory/page";
+import ExpectedPage from "@web/routes/gate/expected/page";
 import GatePage from "@web/routes/gate/page";
+import GateSettingsPage from "@web/routes/gate/settings/page";
 import HelpPage from "@web/routes/help/page";
 import HomePage from "@web/routes/home/page";
 import HouseholdsPage from "@web/routes/households/page";
@@ -32,6 +34,7 @@ export function AppRouter() {
         {(isAdministrator || isGate) && (
           <>
             <Route path={path.gate} element={<GatePage />} />
+            <Route path={path.expected} element={<ExpectedPage />} />
             <Route path={path.checkPass} element={<CheckPage />} />
           </>
         )}
@@ -43,6 +46,7 @@ export function AppRouter() {
             <Route path={path.accounts} element={<AccountsPage />} />
           </>
         )}
+        {isOnCommittee && <Route path={path.gateSettings} element={<GateSettingsPage />} />}
         {isResident && <Route path={path.passes} element={<PassesPage />} />}
         {!isGate && (
           <>

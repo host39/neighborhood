@@ -1,12 +1,18 @@
 import {
+  type AdmitPassRequest,
   type CreatePassRequest,
   type CreateVisitorRequest,
   detailsResponseSchema,
+  type ExpectedVisitorResponse,
+  expectedVisitorResponseSchema,
+  type GateSummaryResponse,
+  gateSummaryResponseSchema,
   listResponseSchema,
   type PassCheckResponse,
   type PassResponse,
   passCheckResponseSchema,
   passResponseSchema,
+  type VisitorAnswer,
   type VisitorRequestResponse,
   type VisitResponse,
   visitorRequestResponseSchema,
@@ -21,6 +27,9 @@ const check = detailsResponseSchema(passCheckResponseSchema);
 const requests = listResponseSchema(visitorRequestResponseSchema);
 const request = detailsResponseSchema(visitorRequestResponseSchema);
 const visits = listResponseSchema(visitResponseSchema);
+const visit = detailsResponseSchema(visitResponseSchema);
+const expected = listResponseSchema(expectedVisitorResponseSchema);
+const summary = detailsResponseSchema(gateSummaryResponseSchema);
 
 export function fetchPasses(wanted: number, signal?: AbortSignal): Promise<Page<PassResponse>> {
   return apiPages(API.passes, passes, wanted, signal);
@@ -39,8 +48,17 @@ export async function checkPass(code: string): Promise<PassCheckResponse> {
 }
 
 /** Records that the visitor came in, unless the pass stopped working in the meantime. */
-export async function admitPass(code: string): Promise<PassCheckResponse> {
-  return (await apiFetch(API.admitPass, check, { method: "POST", body: { code } })).data;
+export async function admitPass(body: AdmitPassRequest): Promise<PassCheckResponse> {
+  return (await apiFetch(API.admitPass, check, { method: "POST", body })).data;
+}
+
+/** Who has a pass for today. */
+export function fetchExpected(signal?: AbortSignal): Promise<Page<ExpectedVisitorResponse>> {
+  return apiFetch(API.expectedVisitors, expected, { signal });
+}
+
+export async function fetchGateSummary(signal?: AbortSignal): Promise<GateSummaryResponse> {
+  return (await apiFetch(API.gateSummary, summary, { signal })).data;
 }
 
 export function fetchRequests(
@@ -67,8 +85,13 @@ export function fetchPhoto(id: string): Promise<Blob> {
   return apiBlob(API.visitorPhoto(id));
 }
 
-export async function decideRequest(id: string, approved: boolean): Promise<void> {
-  await apiFetch(API.decideVisitor(id), request, { method: "POST", body: { approved } });
+export async function decideRequest(id: string, answer: VisitorAnswer): Promise<void> {
+  await apiFetch(API.decideVisitor(id), request, { method: "POST", body: { answer } });
+}
+
+/** Asks the household again. */
+export async function ringAgain(id: string): Promise<void> {
+  await apiFetch(API.ringVisitor(id), request, { method: "POST" });
 }
 
 export async function admitRequest(id: string): Promise<void> {
@@ -77,4 +100,8 @@ export async function admitRequest(id: string): Promise<void> {
 
 export function fetchVisits(wanted: number, signal?: AbortSignal): Promise<Page<VisitResponse>> {
   return apiPages(API.visits, visits, wanted, signal);
+}
+
+export async function leaveVisit(id: string): Promise<void> {
+  await apiFetch(API.leaveVisit(id), visit, { method: "POST" });
 }

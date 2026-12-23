@@ -2,7 +2,15 @@
 import type { VisitorKind } from "./VisitorKind";
 import type { WeeklyHours } from "./WeeklyHours";
 
-export type CreatePassRequest = { householdId: string, kind: VisitorKind, visitorName: string, validFrom: string, validUntil: string, 
+export type CreatePassRequest = { householdId: string, kind: VisitorKind, visitorName: string, 
+/**
+ * How many come, from 1 to 20. One when left out.
+ */
+people?: number, 
+/**
+ * The number plate, for a cab.
+ */
+vehicle?: string, validFrom: string, validUntil: string, 
 /**
  * Makes the pass recurring. Without it, the pass lets one visit in.
  */

@@ -14,7 +14,11 @@ CREATE TABLE household_members (
   since        timestamptz NOT NULL,
   household_id uuid        NOT NULL REFERENCES households (id) ON DELETE CASCADE,
   user_id      uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
-  PRIMARY KEY (household_id, user_id)
+  -- An owner who lives elsewhere, for example because the home is let.
+  absent       boolean     NOT NULL,
+  relation     text        NOT NULL CHECK (relation IN ('owner', 'tenant', 'family')),
+  PRIMARY KEY (household_id, user_id),
+  CHECK (NOT absent OR relation = 'owner')
 );
 CREATE INDEX household_members_user_id_idx ON household_members (user_id);
 
@@ -153,6 +157,32 @@ CREATE INDEX ticket_updates_ticket_id_idx ON ticket_updates (ticket_id, id);
 CREATE INDEX ticket_updates_author_id_idx ON ticket_updates (author_id);
 CREATE INDEX ticket_updates_assignee_id_idx ON ticket_updates (assignee_id);
 
+CREATE TABLE gates (
+  created_at timestamptz NOT NULL,
+  closed_at  timestamptz,
+  id         uuid        PRIMARY KEY,
+  name       text        NOT NULL
+);
+CREATE UNIQUE INDEX gates_name_idx ON gates (lower(name));
+
+-- One row at most. No row means the defaults.
+CREATE TABLE gate_rules (
+  call_after        integer NOT NULL CHECK (call_after > 0),
+  singleton         boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  ask_absent_owners boolean NOT NULL,
+  leave_at_gate     boolean NOT NULL
+);
+
+CREATE TABLE watch_list (
+  created_at timestamptz NOT NULL,
+  id         uuid        PRIMARY KEY,
+  added_by   uuid        REFERENCES auth.users (id) ON DELETE SET NULL,
+  name       text        NOT NULL,
+  phone      text,
+  reason     text        NOT NULL
+);
+CREATE INDEX watch_list_added_by_idx ON watch_list (added_by);
+
 CREATE TABLE passes (
   valid_from   timestamptz NOT NULL,
   valid_until  timestamptz NOT NULL,
@@ -162,11 +192,13 @@ CREATE TABLE passes (
   used_at      timestamptz,
   from_time    time,
   to_time      time,
+  people       integer     NOT NULL CHECK (people > 0),
   id           uuid        PRIMARY KEY,
   household_id uuid        NOT NULL REFERENCES households (id),
   created_by   uuid        REFERENCES auth.users (id) ON DELETE SET NULL,
   kind         text        NOT NULL CHECK (kind IN ('guest', 'delivery', 'cab', 'help')),
   visitor_name text        NOT NULL,
+  vehicle      text,
   code         text        NOT NULL UNIQUE,
   -- ISO weekdays, 1 is Monday. Set together with the times for a recurring pass.
   days         smallint[],
@@ -181,19 +213,26 @@ CREATE TABLE visitor_requests (
   created_at   timestamptz NOT NULL,
   decided_at   timestamptz,
   admitted_at  timestamptz,
+  -- When the gate last asked again.
+  rung_at      timestamptz,
   id           uuid        PRIMARY KEY,
   household_id uuid        NOT NULL REFERENCES households (id),
+  gate_id      uuid        REFERENCES gates (id),
   decided_by   uuid        REFERENCES auth.users (id) ON DELETE SET NULL,
-  approved     boolean,
   kind         text        NOT NULL CHECK (kind IN ('guest', 'delivery', 'cab', 'help')),
   visitor_name text        NOT NULL,
+  phone        text,
   note         text,
-  CHECK ((approved IS NULL) = (decided_at IS NULL)),
-  CHECK (admitted_at IS NULL OR approved)
+  answer       text        CHECK (answer IN ('let_in', 'leave_at_gate', 'deny')),
+  -- What `decided_by` was to the home when they answered.
+  answered_as  text        CHECK (answered_as IN ('owner', 'tenant', 'family')),
+  CHECK ((answer IS NULL) = (decided_at IS NULL) AND (answer IS NULL) = (answered_as IS NULL)),
+  CHECK (admitted_at IS NULL OR answer IS NOT DISTINCT FROM 'let_in')
 );
 CREATE INDEX visitor_requests_household_id_idx ON visitor_requests (household_id, id);
 CREATE INDEX visitor_requests_created_at_idx ON visitor_requests (created_at);
 CREATE INDEX visitor_requests_decided_by_idx ON visitor_requests (decided_by);
+CREATE INDEX visitor_requests_gate_id_idx ON visitor_requests (gate_id);
 
 CREATE TABLE visitor_photos (
   request_id uuid  PRIMARY KEY REFERENCES visitor_requests (id) ON DELETE CASCADE,
@@ -205,8 +244,11 @@ ALTER TABLE visitor_photos ALTER COLUMN bytes SET STORAGE EXTERNAL;
 
 CREATE TABLE visits (
   entered_at   timestamptz NOT NULL,
+  left_at      timestamptz,
+  people       integer     NOT NULL CHECK (people > 0),
   id           uuid        PRIMARY KEY,
   household_id uuid        NOT NULL REFERENCES households (id),
+  gate_id      uuid        REFERENCES gates (id),
   pass_id      uuid        REFERENCES passes (id) ON DELETE SET NULL,
   request_id   uuid        UNIQUE REFERENCES visitor_requests (id) ON DELETE SET NULL,
   admitted_by  uuid        REFERENCES auth.users (id) ON DELETE SET NULL,
@@ -217,6 +259,7 @@ CREATE INDEX visits_household_id_idx ON visits (household_id, id);
 CREATE INDEX visits_entered_at_idx ON visits (entered_at);
 CREATE INDEX visits_pass_id_idx ON visits (pass_id);
 CREATE INDEX visits_admitted_by_idx ON visits (admitted_by);
+CREATE INDEX visits_gate_id_idx ON visits (gate_id);
 
 -- No row means the defaults.
 CREATE TABLE contact_settings (

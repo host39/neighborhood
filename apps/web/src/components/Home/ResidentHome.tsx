@@ -7,6 +7,7 @@ import { ReservationRow } from "@web/components/Amenities/ReservationRow";
 import { BillRow } from "@web/components/Billing/BillRow";
 import { PassRow } from "@web/components/Gate/PassRow";
 import { PostRow } from "@web/components/Home/PostRow";
+import { membershipLabel } from "@web/components/Households/membership";
 import { Page } from "@web/components/Layout/Page";
 import { PageHeader } from "@web/components/Layout/PageHeader";
 import { Card } from "@web/components/Lists/Card";
@@ -28,7 +29,10 @@ export const ResidentHome: FC = () => {
   const tickets = useGlance("tickets", (wanted, signal) => fetchTickets({}, wanted, signal));
   return (
     <Page>
-      <PageHeader title="Home" detail={homes.map((home) => home.label).join(", ")} />
+      <PageHeader
+        title="Home"
+        detail={homes.map((home) => `${home.label}, ${membershipLabel(home)}`).join("; ")}
+      />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title="Posts" to={path.posts}>
           <ListView list={posts} empty="No Posts Yet">

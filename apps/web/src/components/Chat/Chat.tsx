@@ -8,7 +8,7 @@ import { Notice } from "@web/components/Notice/Notice";
 import { type OpenedMessage, type Peer, readConversation } from "@web/encryption/conversations";
 import { formatDay, formatTime } from "@web/format";
 import { useList } from "@web/hooks/useList";
-import { useMinutes } from "@web/hooks/useMinutes";
+import { MINUTE_MS, useTicks } from "@web/hooks/useTicks";
 import { touch, useLive } from "@web/live/events";
 import { log } from "@web/logging";
 import { type FC, useEffect, useRef, useState } from "react";
@@ -97,7 +97,7 @@ export const Chat: FC<ChatProps> = ({ userId, name, accepts }) => {
 
   // No event tells that the neighbor set up messages.
   const { reload } = list;
-  const minutes = useMinutes(list.data !== undefined && !list.data.peer);
+  const minutes = useTicks(list.data !== undefined && !list.data.peer, MINUTE_MS);
   useEffect(() => {
     if (minutes > 0) {
       reload();

@@ -261,7 +261,7 @@ mod tests {
     async fn an_administrators_own_ticket_is_no_news_to_them(db: DbPool) {
         let c = Community::new(db).await;
         let member = format!("/api/households/{}/members/{}", c.a101, c.admin.id);
-        c.put(&c.admin, &member, None).await;
+        c.join(&member).await;
         let account = format!("/api/admin/users/{}", c.gate.id);
         c.patch(&c.admin, &account, json!({ "role": "administrator" }))
             .await

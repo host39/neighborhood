@@ -1,5 +1,6 @@
 import type { PassResponse } from "@neighborhood/contracts";
 import Button from "@web/components/Button/Button";
+import { QrCode } from "@web/components/Gate/QrCode";
 import { Modal } from "@web/components/Modal/Modal";
 import { formatCode, formatSpan, formatWeekly } from "@web/format";
 import { type FC, useState } from "react";
@@ -29,6 +30,7 @@ export const PassCode: FC<{ pass: PassResponse; onClose: () => void }> = ({ pass
       onClose={onClose}
       footer={<Button onClick={share}>{isCopied ? "Copied" : "Share Code"}</Button>}
     >
+      <QrCode text={pass.code} label="QR Code of the Pass" className="mx-auto mb-3 w-56" />
       <output className="block rounded-lg border border-line bg-side p-4 text-center font-mono text-3xl font-semibold tracking-wider select-all">
         {code}
       </output>

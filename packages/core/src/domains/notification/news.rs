@@ -1,5 +1,6 @@
 use uuid::Uuid;
 
+use crate::domains::gate::Answer;
 use crate::domains::notification::entities::Notification;
 use crate::shared::actor::Actor;
 
@@ -10,7 +11,7 @@ pub enum News {
     /// A resident answered for a visitor who waits at the gate.
     VisitorAnswer {
         request_id: Uuid,
-        approved: bool,
+        answer: Answer,
     },
     /// Somebody wrote to a neighbor.
     Message {
@@ -63,7 +64,7 @@ mod tests {
 
         let answer = News::VisitorAnswer {
             request_id: subject,
-            approved: true,
+            answer: Answer::LetIn,
         };
         assert!(answer.concerns(&gate));
         assert!(answer.concerns(&administrator));

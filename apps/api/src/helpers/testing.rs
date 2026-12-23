@@ -306,7 +306,7 @@ impl Community {
             (community.b202, community.ravi.id),
         ] {
             let uri = format!("/api/households/{home}/members/{user}");
-            let added = community.put(&community.admin, &uri, None).await;
+            let added = community.join(&uri).await;
             assert_eq!(added.status, StatusCode::NO_CONTENT, "{}", added.body);
         }
         community
@@ -318,6 +318,12 @@ impl Community {
             .post(&self.admin, "/api/households", body)
             .await
             .data(StatusCode::CREATED))
+    }
+
+    /// Makes somebody the owner of a home; `uri` is that of the member.
+    pub async fn join(&self, uri: &str) -> TestResponse {
+        let body = json!({ "relation": "owner" });
+        self.put(&self.admin, uri, Some(body)).await
     }
 
     pub async fn call(

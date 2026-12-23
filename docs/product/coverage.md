@@ -7,7 +7,7 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 | Requirement | State |
 | --- | --- |
 | Register households and their floor area | Done: `/api/households`. Whole square feet |
-| Say who lives where | Done: `/api/households/{id}/members`. One person can belong to several households |
+| Say who lives where | Done: `/api/households/{id}/members`, as owner, tenant or family. An owner can live elsewhere, and one person can belong to several households |
 | Set a monthly rate for a square foot | Done: `/api/rates/{month}`, from that month until a later rate |
 | Issue bills, understandable from rate and area | Done: `/api/bills/issue`. Each bill keeps its area, rate and amount. Running it again bills nobody twice, and a wrong bill can be voided with a reason |
 | Extra charges, due dates and late fees | Done: `/api/billing/charges` and `/api/billing/terms`. New bills take them over, and issued ones keep what they were made with |
@@ -27,9 +27,14 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 | A pass made in advance | Done: `/api/passes` returns an eight-character code. A single pass lets one visit in |
 | A recurring pass for regular help | Done: the same route with days and hours |
 | Guests, deliveries, cabs and regular help without a workflow each | Done: a `kind` on the pass or the request |
-| Staff can tell whether a pass is good | Done: `/api/passes/check` and `/api/passes/admit` say yes, or which reason speaks against it |
+| Staff can tell whether a pass is good | Done: `/api/passes/check` and `/api/passes/admit` say yes, or which reason speaks against it. The app shows the code as a QR code too, and the gate scans it with the camera |
+| Who is expected | Done: `/api/passes/expected` lists the passes for today without their codes, and staff let somebody in from that list |
 | Record a visitor without a pass, with a photo where useful | Done: `/api/visitor-requests` and its `/photo` |
-| The resident approves or denies, and the gate sees it | Done: pending, approved, denied, expired and admitted are separate states. The first answer counts |
+| The resident approves or denies, and the gate sees it | Done: pending, approved, left at the gate, denied, expired and admitted are separate states, with what the person who answered is to the home. The first answer counts |
+| Nobody answers | Done: the gate rings again at `/api/visitor-requests/{id}/ring`, on every device of everybody who was asked. Calls inside the app are deferred |
+| Several gates | Done: `/api/gates`. A device at a gate remembers which one it stands at, and the log names it |
+| Who is inside | Done: staff note who left at `/api/visits/{id}/leave`, and `/api/gate/summary` counts |
+| People to be careful with | Done: `/api/gate/watch-list` warns the gate by name or phone number and refuses nobody. Residents hear nothing of it |
 | Reach the resident at once | Done: open clients hear of it at once on `/api/events`, and closed ones by push once the server has a key ([ADR-007](../adr/007-live-news-and-push.md)). The gate sees the answer on the same stream |
 
 ## Neighbors, Posts and Attention
@@ -51,7 +56,7 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 
 ## Left Out of the Screens
 
-The designs show more than the requirements ask for. These have no data behind them yet: one search over everything, a list of visitors expected today, several gates and passes as QR codes.
+The designs show more than the requirements ask for. These have no data behind them yet: one search over everything, and calls inside the app. A call needs a relay server for sound that every community would have to run, so the gate rings again instead.
 
 Optional hardening waits for a decision in [#17](https://github.com/host39/neighborhood/issues/17).
 
@@ -62,6 +67,10 @@ These were not specified. Each is one constant or setting.
 | Default | Where |
 | --- | --- |
 | A visitor request waits 15 minutes, an approval lasts 60 | `packages/core/src/domains/gate/entities.rs` |
+| The gate can ring again after 2 minutes without an answer, then once a minute. The committee chooses 1 to 10 minutes | `packages/core/src/domains/gate/desk.rs` |
+| Owners who live elsewhere are asked about visitors too, and residents can have a delivery left at the gate. The committee can turn both off | `packages/core/src/domains/gate/desk.rs` |
+| Somebody who came in more than 24 hours ago no longer counts as inside | `packages/core/src/domains/gate/service.rs` |
+| A pass is for at most 20 people | `packages/core/src/domains/gate/pass.rs` |
 | A single pass lasts at most 30 days, a recurring one a year | `packages/core/src/domains/gate/pass.rs` |
 | Visitor records are kept 90 days | `VISITOR_RETENTION_DAYS` |
 | Notifications are kept 90 days | `packages/core/src/domains/notification/service.rs` |

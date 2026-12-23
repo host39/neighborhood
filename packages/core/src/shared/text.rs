@@ -2,6 +2,9 @@
 
 use crate::shared::errors::{DomainError, DomainResult};
 
+const PHONE_MIN: usize = 5;
+const PHONE_MAX: usize = 24;
+
 /// `value` without surrounding whitespace, on one line, 1 to `max` characters.
 pub fn line(field: &'static str, value: &str, max: usize) -> DomainResult<String> {
     checked(field, value, max, |character| character.is_control())
@@ -23,6 +26,46 @@ pub fn optional_paragraph(
     value
         .filter(|text| !text.trim().is_empty())
         .map(|text| paragraph(field, text, max))
+        .transpose()
+}
+
+/// Blank text counts as absent.
+pub fn optional_line(
+    field: &'static str,
+    value: Option<&str>,
+    max: usize,
+) -> DomainResult<Option<String>> {
+    value
+        .filter(|text| !text.trim().is_empty())
+        .map(|text| line(field, text, max))
+        .transpose()
+}
+
+pub fn phone(phone: &str) -> DomainResult<String> {
+    let digits = phone.bytes().filter(u8::is_ascii_digit).count();
+    let shaped = phone.len() <= PHONE_MAX
+        && digits >= PHONE_MIN
+        && phone.bytes().enumerate().all(|(index, byte)| match byte {
+            b'+' => index == 0,
+            b'0'..=b'9' | b' ' | b'-' | b'(' | b')' => true,
+            _ => false,
+        });
+    if shaped {
+        Ok(phone.to_owned())
+    } else {
+        Err(
+            DomainError::validation("Enter a phone number, for example +91 98765 43210.")
+                .with_field("phone"),
+        )
+    }
+}
+
+/// A blank phone number counts as absent.
+pub fn optional_phone(value: Option<&str>) -> DomainResult<Option<String>> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(phone)
         .transpose()
 }
 

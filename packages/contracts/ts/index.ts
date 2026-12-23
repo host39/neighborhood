@@ -14,8 +14,12 @@ import type { ChargeBasis } from "@contracts/generated/ChargeBasis";
 import type { ContactSettingsResponse } from "@contracts/generated/ContactSettingsResponse";
 import type { ConversationResponse } from "@contracts/generated/ConversationResponse";
 import type { ErrorResponse } from "@contracts/generated/ErrorResponse";
+import type { ExpectedVisitorResponse } from "@contracts/generated/ExpectedVisitorResponse";
 import type { ExtraChargeResponse } from "@contracts/generated/ExtraChargeResponse";
 import type { GatePassResponse } from "@contracts/generated/GatePassResponse";
+import type { GateResponse } from "@contracts/generated/GateResponse";
+import type { GateRules } from "@contracts/generated/GateRules";
+import type { GateSummaryResponse } from "@contracts/generated/GateSummaryResponse";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { HomeResponse } from "@contracts/generated/HomeResponse";
 import type { HouseholdChoiceResponse } from "@contracts/generated/HouseholdChoiceResponse";
@@ -38,6 +42,7 @@ import type { PostResponse } from "@contracts/generated/PostResponse";
 import type { PushSettingsResponse } from "@contracts/generated/PushSettingsResponse";
 import type { RateResponse } from "@contracts/generated/RateResponse";
 import type { ReadyResponse } from "@contracts/generated/ReadyResponse";
+import type { Relation } from "@contracts/generated/Relation";
 import type { ReservationResponse } from "@contracts/generated/ReservationResponse";
 import type { Role } from "@contracts/generated/Role";
 import type { RootResponse } from "@contracts/generated/RootResponse";
@@ -52,10 +57,12 @@ import type { VisitorKind } from "@contracts/generated/VisitorKind";
 import type { VisitorRequestResponse } from "@contracts/generated/VisitorRequestResponse";
 import type { VisitorRequestStatus } from "@contracts/generated/VisitorRequestStatus";
 import type { VisitResponse } from "@contracts/generated/VisitResponse";
+import type { WatchEntryResponse } from "@contracts/generated/WatchEntryResponse";
 import type { Weekday } from "@contracts/generated/Weekday";
 import type { WeeklyHours } from "@contracts/generated/WeeklyHours";
 import { z } from "zod";
 
+export type { AdmitPassRequest } from "@contracts/generated/AdmitPassRequest";
 export type { AmenityResponse } from "@contracts/generated/AmenityResponse";
 export type { AssignDutyRequest } from "@contracts/generated/AssignDutyRequest";
 export type { BillingSummaryResponse } from "@contracts/generated/BillingSummaryResponse";
@@ -69,6 +76,7 @@ export type { ChargeBasis } from "@contracts/generated/ChargeBasis";
 export type { ContactSettingsResponse } from "@contracts/generated/ContactSettingsResponse";
 export type { ConversationResponse } from "@contracts/generated/ConversationResponse";
 export type { CreateAmenityRequest } from "@contracts/generated/CreateAmenityRequest";
+export type { CreateGateRequest } from "@contracts/generated/CreateGateRequest";
 export type { CreateHouseholdRequest } from "@contracts/generated/CreateHouseholdRequest";
 export type { CreatePassRequest } from "@contracts/generated/CreatePassRequest";
 export type { CreatePostRequest } from "@contracts/generated/CreatePostRequest";
@@ -77,9 +85,13 @@ export type { DecideVisitorRequest } from "@contracts/generated/DecideVisitorReq
 export type { DetailsResponse } from "@contracts/generated/DetailsResponse";
 export type { Duty } from "@contracts/generated/Duty";
 export type { ErrorResponse } from "@contracts/generated/ErrorResponse";
+export type { ExpectedVisitorResponse } from "@contracts/generated/ExpectedVisitorResponse";
 export type { ExtraChargeRequest } from "@contracts/generated/ExtraChargeRequest";
 export type { ExtraChargeResponse } from "@contracts/generated/ExtraChargeResponse";
 export type { GatePassResponse } from "@contracts/generated/GatePassResponse";
+export type { GateResponse } from "@contracts/generated/GateResponse";
+export type { GateRules } from "@contracts/generated/GateRules";
+export type { GateSummaryResponse } from "@contracts/generated/GateSummaryResponse";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
 export type { HomeResponse } from "@contracts/generated/HomeResponse";
 export type { HouseholdChoiceResponse } from "@contracts/generated/HouseholdChoiceResponse";
@@ -109,10 +121,12 @@ export type { RateResponse } from "@contracts/generated/RateResponse";
 export type { ReadNotificationsRequest } from "@contracts/generated/ReadNotificationsRequest";
 export type { ReadyResponse } from "@contracts/generated/ReadyResponse";
 export type { RecordPaymentRequest } from "@contracts/generated/RecordPaymentRequest";
+export type { Relation } from "@contracts/generated/Relation";
 export type { ReservationResponse } from "@contracts/generated/ReservationResponse";
 export type { ReserveSlotRequest } from "@contracts/generated/ReserveSlotRequest";
 export type { Role } from "@contracts/generated/Role";
 export type { RootResponse } from "@contracts/generated/RootResponse";
+export type { SaveMemberRequest } from "@contracts/generated/SaveMemberRequest";
 export type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 export type { SetRateRequest } from "@contracts/generated/SetRateRequest";
 export type { SlotInput } from "@contracts/generated/SlotInput";
@@ -127,13 +141,17 @@ export type { TicketUpdateResponse } from "@contracts/generated/TicketUpdateResp
 export type { UnsubscribePushRequest } from "@contracts/generated/UnsubscribePushRequest";
 export type { UpdateAmenityRequest } from "@contracts/generated/UpdateAmenityRequest";
 export type { UpdateContactSettingsRequest } from "@contracts/generated/UpdateContactSettingsRequest";
+export type { UpdateGateRequest } from "@contracts/generated/UpdateGateRequest";
 export type { UpdateHouseholdRequest } from "@contracts/generated/UpdateHouseholdRequest";
 export type { UpdateTicketRequest } from "@contracts/generated/UpdateTicketRequest";
+export type { VisitorAnswer } from "@contracts/generated/VisitorAnswer";
 export type { VisitorKind } from "@contracts/generated/VisitorKind";
 export type { VisitorRequestResponse } from "@contracts/generated/VisitorRequestResponse";
 export type { VisitorRequestStatus } from "@contracts/generated/VisitorRequestStatus";
 export type { VisitResponse } from "@contracts/generated/VisitResponse";
 export type { VoidBillRequest } from "@contracts/generated/VoidBillRequest";
+export type { WatchEntryResponse } from "@contracts/generated/WatchEntryResponse";
+export type { WatchRequest } from "@contracts/generated/WatchRequest";
 export type { Weekday } from "@contracts/generated/Weekday";
 export type { WeeklyHours } from "@contracts/generated/WeeklyHours";
 
@@ -254,6 +272,7 @@ export const passRefusalSchema = z.enum([
 export const visitorRequestStatusSchema = z.enum([
   "pending",
   "approved",
+  "left_at_gate",
   "denied",
   "expired",
   "admitted",
@@ -269,10 +288,14 @@ export const notificationKindSchema = z.enum([
   "reservation_cancelled",
 ]) satisfies z.ZodType<NotificationKind>;
 
+export const relationSchema = z.enum(["owner", "tenant", "family"]) satisfies z.ZodType<Relation>;
+
 export const homeResponseSchema = z.object({
   id: z.uuid(),
   label: z.string(),
   area: z.number().int().nonnegative(),
+  relation: relationSchema,
+  absent: z.boolean(),
   since: timestamp,
 }) satisfies z.ZodType<HomeResponse>;
 
@@ -293,6 +316,8 @@ export const householdResponseSchema = z.object({
 export const memberResponseSchema = z.object({
   userId: z.uuid(),
   name: z.string().nullable(),
+  relation: relationSchema,
+  absent: z.boolean(),
   since: timestamp,
 }) satisfies z.ZodType<MemberResponse>;
 
@@ -466,6 +491,8 @@ export const passResponseSchema = z.object({
   createdBy: z.uuid().nullable(),
   kind: visitorKindSchema,
   visitorName: z.string(),
+  people: z.number().int().positive(),
+  vehicle: z.string().nullable(),
   code: z.string(),
   validFrom: timestamp,
   validUntil: timestamp,
@@ -481,6 +508,8 @@ export const gatePassResponseSchema = z.object({
   householdLabel: z.string(),
   kind: visitorKindSchema,
   visitorName: z.string(),
+  people: z.number().int().positive(),
+  vehicle: z.string().nullable(),
   validFrom: timestamp,
   validUntil: timestamp,
   weekly: weeklyHoursSchema.nullable(),
@@ -489,22 +518,64 @@ export const gatePassResponseSchema = z.object({
 export const passCheckResponseSchema = z.object({
   allowed: z.boolean(),
   refusal: passRefusalSchema.nullable(),
+  warning: z.string().nullable(),
   pass: gatePassResponseSchema.nullable(),
 }) satisfies z.ZodType<PassCheckResponse>;
+
+export const expectedVisitorResponseSchema = z.object({
+  pass: gatePassResponseSchema,
+  arrivedAt: timestamp.nullable(),
+  warning: z.string().nullable(),
+}) satisfies z.ZodType<ExpectedVisitorResponse>;
+
+export const gateSummaryResponseSchema = z.object({
+  inside: z.number().int().nonnegative(),
+  waiting: z.number().int().nonnegative(),
+  denied: z.number().int().nonnegative(),
+  expected: z.number().int().nonnegative(),
+}) satisfies z.ZodType<GateSummaryResponse>;
+
+export const gateResponseSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  createdAt: timestamp,
+  closedAt: timestamp.nullable(),
+}) satisfies z.ZodType<GateResponse>;
+
+export const gateRulesSchema = z.object({
+  callAfter: z.number().int().positive(),
+  askAbsentOwners: z.boolean(),
+  leaveAtGate: z.boolean(),
+}) satisfies z.ZodType<GateRules>;
+
+export const watchEntryResponseSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  phone: z.string().nullable(),
+  reason: z.string(),
+  addedBy: z.uuid().nullable(),
+  createdAt: timestamp,
+}) satisfies z.ZodType<WatchEntryResponse>;
 
 export const visitorRequestResponseSchema = z.object({
   id: z.uuid(),
   householdId: z.uuid(),
   householdLabel: z.string(),
   kind: visitorKindSchema,
+  gateId: z.uuid().nullable(),
   visitorName: z.string(),
+  phone: z.string().nullable(),
   note: z.string().nullable(),
   status: visitorRequestStatusSchema,
   hasPhoto: z.boolean(),
   createdAt: timestamp,
   decidedAt: timestamp.nullable(),
   decidedBy: z.uuid().nullable(),
+  answeredAs: relationSchema.nullable(),
   admittedAt: timestamp.nullable(),
+  rungAt: timestamp.nullable(),
+  ringFrom: timestamp.nullable(),
+  warning: z.string().nullable(),
 }) satisfies z.ZodType<VisitorRequestResponse>;
 
 export const visitResponseSchema = z.object({
@@ -513,10 +584,14 @@ export const visitResponseSchema = z.object({
   householdLabel: z.string(),
   passId: z.uuid().nullable(),
   requestId: z.uuid().nullable(),
+  gateId: z.uuid().nullable(),
   admittedBy: z.uuid().nullable(),
+  answeredAs: relationSchema.nullable(),
   kind: visitorKindSchema,
   visitorName: z.string(),
+  people: z.number().int().positive(),
   enteredAt: timestamp,
+  leftAt: timestamp.nullable(),
 }) satisfies z.ZodType<VisitResponse>;
 
 export const contactSettingsResponseSchema = z.object({

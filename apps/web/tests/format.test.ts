@@ -5,11 +5,14 @@ import {
   formatDate,
   formatDay,
   formatMoney,
+  formatParty,
+  formatWait,
   formatWeekly,
   initials,
   moneyInput,
   parseMoney,
   passState,
+  requestLabel,
 } from "@web/format";
 
 const NOW = new Date(2026, 11, 22, 12, 0);
@@ -21,6 +24,8 @@ const PASS: PassResponse = {
   createdBy: null,
   kind: "guest",
   visitorName: "Meera",
+  people: 1,
+  vehicle: null,
   code: "ABCD2345",
   validFrom: new Date(2026, 11, 22, 10, 0).toISOString(),
   validUntil: new Date(2026, 11, 22, 18, 0).toISOString(),
@@ -29,6 +34,19 @@ const PASS: PassResponse = {
   revokedAt: null,
   usedAt: null,
 };
+
+test("says who answered for a visitor", () => {
+  expect(requestLabel({ status: "approved", answeredAs: "tenant" })).toBe("Approved by Tenant");
+  expect(requestLabel({ status: "left_at_gate", answeredAs: "owner" })).toBe("Left at Gate");
+  expect(requestLabel({ status: "pending", answeredAs: null })).toBe("Waiting");
+});
+
+test("counts the visitors and the wait", () => {
+  expect(formatParty("Meera", 1)).toBe("Meera");
+  expect(formatParty("Meera", 3)).toBe("Meera and 2 More");
+  expect(formatWait(NOW.toISOString(), NOW.getTime() + 108_000)).toBe("1:48");
+  expect(formatWait(NOW.toISOString(), NOW.getTime() - 5_000)).toBe("0:00");
+});
 
 describe("money", () => {
   test("reads what people type in the smallest unit", () => {

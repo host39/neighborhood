@@ -4,9 +4,9 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use neighborhood_contracts::{
     CreateHouseholdRequest, DetailsResponse, HouseholdChoiceResponse, HouseholdDetailsResponse,
-    HouseholdResponse, ListResponse, MeResponse, UpdateHouseholdRequest,
+    HouseholdResponse, ListResponse, MeResponse, SaveMemberRequest, UpdateHouseholdRequest,
 };
-use neighborhood_core::HouseholdChange;
+use neighborhood_core::{HouseholdChange, Membership};
 use neighborhood_middleware::{HttpError, JsonBody, PathParams, QueryParams};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -22,7 +22,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(me))
         .routes(routes!(list, create))
         .routes(routes!(get, update))
-        .routes(routes!(add_member, remove_member))
+        .routes(routes!(save_member, remove_member))
         .routes(routes!(choices))
 }
 
@@ -136,22 +136,31 @@ pub async fn update(
     Ok(details(convert::household(updated)))
 }
 
-/// Administrators only.
+/// Administrators only. Adds a member, or changes how one belongs to the household.
 #[utoipa::path(
     put,
     path = "/households/{id}/members/{user_id}",
-    operation_id = "households_add_member",
+    operation_id = "households_save_member",
     tag = "households",
     security(("bearerAuth" = [])),
     params(("id" = Uuid, Path), ("user_id" = Uuid, Path)),
-    responses((status = NO_CONTENT, description = "The person lives there"), Failures)
+    request_body = SaveMemberRequest,
+    responses((status = NO_CONTENT, description = "The person belongs to the household"), Failures)
 )]
-pub async fn add_member(
+pub async fn save_member(
     State(state): State<AppState>,
     Caller(caller): Caller,
     PathParams((id, user_id)): PathParams<(Uuid, Uuid)>,
+    JsonBody(body): JsonBody<SaveMemberRequest>,
 ) -> Result<StatusCode, HttpError> {
-    state.households.add_member(&caller, id, user_id).await?;
+    let membership = Membership::new(
+        convert::to_relation(body.relation),
+        body.absent.unwrap_or_default(),
+    )?;
+    state
+        .households
+        .save_member(&caller, id, user_id, membership)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -233,7 +242,8 @@ mod tests {
                 )
                 .await,
                 c.patch(person, &uri, json!({ "area": 1 })).await,
-                c.put(person, &member, None).await,
+                c.put(person, &member, Some(json!({ "relation": "owner" })))
+                    .await,
                 c.delete(person, &member).await,
             ] {
                 response.refused(StatusCode::FORBIDDEN, "FORBIDDEN");
@@ -283,11 +293,11 @@ mod tests {
             .refused(StatusCode::FORBIDDEN, "FORBIDDEN");
 
         let uri = format!("/api/households/{}/members/{}", c.a101, c.gate.id);
-        c.put(&c.admin, &uri, None)
+        c.join(&uri)
             .await
             .refused(StatusCode::UNPROCESSABLE_ENTITY, "GATE_STAFF_NOT_RESIDENT");
         let uri = format!("/api/households/{}/members/{}", c.a101, c.a101);
-        c.put(&c.admin, &uri, None)
+        c.join(&uri)
             .await
             .refused(StatusCode::NOT_FOUND, "ENTITY_NOT_FOUND");
     }

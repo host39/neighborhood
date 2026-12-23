@@ -17,7 +17,7 @@ pub struct TableDoc {
     pub omitted_columns: &'static [OmittedColumn],
 }
 
-/// Left out on purpose: `messages`, `visitor_photos`, `neighbor_ties` (who blocked whom) and
+/// Left out on purpose: `messages`, `watch_list`, `visitor_photos`, `neighbor_ties` (who blocked whom) and
 /// `notifications` are nobody's business but the people's they are about, and whoever knows a row
 /// of `push_subscriptions` can send to that device.
 pub const SCHEMA_TABLES: &[TableDoc] = &[
@@ -94,6 +94,16 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
         }],
     },
     TableDoc {
+        name: "gates",
+        summary: "Ways into the community",
+        omitted_columns: &[],
+    },
+    TableDoc {
+        name: "gate_rules",
+        summary: "How the gate asks residents",
+        omitted_columns: &[],
+    },
+    TableDoc {
         name: "passes",
         summary: "Passes for visitors",
         omitted_columns: &[
@@ -105,6 +115,10 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
                 name: "visitor_name",
                 reason: "private",
             },
+            OmittedColumn {
+                name: "vehicle",
+                reason: "private",
+            },
         ],
     },
     TableDoc {
@@ -113,6 +127,10 @@ pub const SCHEMA_TABLES: &[TableDoc] = &[
         omitted_columns: &[
             OmittedColumn {
                 name: "visitor_name",
+                reason: "private",
+            },
+            OmittedColumn {
+                name: "phone",
                 reason: "private",
             },
             OmittedColumn {

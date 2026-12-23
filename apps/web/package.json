@@ -20,10 +20,12 @@
     "@rsauth/contracts": "github:atb00ker/rsauth#d78d451cf807796c44a1da7caabfcf9ea456835b&path:packages/contracts",
     "@serenity-kit/opaque": "^1.1.0",
     "@tailwindcss/postcss": "^4.3.5",
+    "jsqr": "^1.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "tailwindcss": "^4.3.5",
+    "uqr": "^0.1.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

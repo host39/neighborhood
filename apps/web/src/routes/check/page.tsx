@@ -2,18 +2,25 @@ import type { PassCheckResponse } from "@neighborhood/contracts";
 import { admitPass, checkPass } from "@web/api/routes/gate";
 import Button from "@web/components/Button/Button";
 import { Field } from "@web/components/Form/Field";
+import { GatePicker } from "@web/components/Gate/GatePicker";
+import { ScanDialog } from "@web/components/Gate/ScanDialog";
+import { useGate } from "@web/components/Gate/useGate";
+import { Warning } from "@web/components/Gate/Warning";
+import { LineIcon } from "@web/components/Icon/LineIcon";
 import { Page } from "@web/components/Layout/Page";
 import { PageHeader } from "@web/components/Layout/PageHeader";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Notice } from "@web/components/Notice/Notice";
-import { formatSpan, formatWeekly, KIND_LABELS, REFUSAL_LABELS } from "@web/format";
+import { formatParty, formatSpan, formatWeekly, KIND_LABELS, REFUSAL_LABELS } from "@web/format";
 import { useAction } from "@web/hooks/useAction";
 import { touch } from "@web/live/events";
 import { type FC, useRef, useState } from "react";
 
 type Result = PassCheckResponse & { isIn: boolean };
 
-const ResultCard: FC<{ result: Result }> = ({ result: { pass, allowed, refusal, isIn } }) => (
+const ResultCard: FC<{ result: Result }> = ({
+  result: { pass, allowed, refusal, warning, isIn },
+}) => (
   <div
     role="status"
     className={`rounded-[10px] border-2 p-4 ${allowed ? "border-accent" : "border-danger"}`}
@@ -24,13 +31,21 @@ const ResultCard: FC<{ result: Result }> = ({ result: { pass, allowed, refusal, 
     {refusal && <p>{REFUSAL_LABELS[refusal]}</p>}
     {pass && (
       <div className="mt-3 border-t border-line pt-3">
-        <p className="text-lg font-medium break-words">{pass.visitorName}</p>
+        <p className="text-lg font-medium break-words">
+          {formatParty(pass.visitorName, pass.people)}
+        </p>
         <p>
           {KIND_LABELS[pass.kind]} for {pass.householdLabel}
+          {pass.vehicle && `, ${pass.vehicle}`}
         </p>
         <p className="text-muted">
           {pass.weekly ? formatWeekly(pass.weekly) : formatSpan(pass.validFrom, pass.validUntil)}
         </p>
+      </div>
+    )}
+    {warning && (
+      <div className="mt-3">
+        <Warning reason={warning} />
       </div>
     )}
   </div>
@@ -39,6 +54,8 @@ const ResultCard: FC<{ result: Result }> = ({ result: { pass, allowed, refusal, 
 const CheckPage: FC = () => {
   const [code, setCode] = useState("");
   const [result, setResult] = useState<Result>();
+  const [isScanning, setIsScanning] = useState(false);
+  const gate = useGate();
   const input = useRef<HTMLDivElement>(null);
   const { isRunning, error, run } = useAction();
 
@@ -48,16 +65,19 @@ const CheckPage: FC = () => {
     input.current?.querySelector("input")?.focus();
   };
 
+  const check = (typed: string) =>
+    run(async () => setResult({ ...(await checkPass(typed)), isIn: false }));
+
   return (
     <Page>
       <PageTitle page="Check a Pass" />
-      <PageHeader title="Check a Pass" />
+      <PageHeader title="Check a Pass" actions={<GatePicker gate={gate} />} />
       <div className="flex max-w-md flex-col gap-4">
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            run(async () => setResult({ ...(await checkPass(code)), isIn: false }));
+            check(code);
           }}
         >
           <div ref={input} className="[&_input]:h-14 [&_input]:font-mono [&_input]:text-2xl">
@@ -76,9 +96,15 @@ const CheckPage: FC = () => {
             />
           </div>
           {!result && (
-            <Button type="submit" disabled={isRunning}>
-              Check
-            </Button>
+            <div className="flex gap-2 *:flex-1">
+              <Button variant="secondary" onClick={() => setIsScanning(true)}>
+                <LineIcon name="camera" className="size-4" />
+                Scan QR Code
+              </Button>
+              <Button type="submit" disabled={isRunning}>
+                Check
+              </Button>
+            </div>
           )}
         </form>
         {error && <Notice tone="error">{error}</Notice>}
@@ -94,7 +120,7 @@ const CheckPage: FC = () => {
                   disabled={isRunning}
                   onClick={() =>
                     run(async () => {
-                      const answer = await admitPass(code);
+                      const answer = await admitPass({ code, gateId: gate.gateId });
                       setResult({ ...answer, isIn: answer.allowed });
                       touch("visitors");
                     })
@@ -107,6 +133,16 @@ const CheckPage: FC = () => {
           </>
         )}
       </div>
+      {isScanning && (
+        <ScanDialog
+          onCode={(scanned) => {
+            setIsScanning(false);
+            setCode(scanned);
+            check(scanned);
+          }}
+          onClose={() => setIsScanning(false)}
+        />
+      )}
     </Page>
   );
 };

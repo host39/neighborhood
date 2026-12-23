@@ -37,6 +37,7 @@ export function destinations({
     return [
       { to: path.home, label: "Gate Desk", icon: "person", tab: "Desk" },
       { to: path.checkPass, label: "Check a Pass", icon: "keypad", tab: "Check" },
+      { to: path.expected, label: "Expected Today", icon: "calendar", tab: "Expected" },
       { to: path.gate, label: "Gate Log", icon: "log", tab: "Log" },
     ];
   }
@@ -62,6 +63,9 @@ export function destinations({
     ...(isResident ? [{ ...PASSES, tab: "Gate" }] : []),
     { to: path.bills, label: isOnCommittee ? "Billing" : "My Bills", icon: "bill" },
     { ...AMENITIES, tab: "Book" },
+    ...(isOnCommittee
+      ? [{ to: path.gateSettings, label: "Gate Settings", icon: "settings" } as const]
+      : []),
     HELP,
     DIRECTORY,
     POSTS,

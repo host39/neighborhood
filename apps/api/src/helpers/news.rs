@@ -173,7 +173,7 @@ mod tests {
         let mut listener = newsroom.listen();
         let news = News::VisitorAnswer {
             request_id: Uuid::nil(),
-            approved: true,
+            answer: neighborhood_core::Answer::LetIn,
         };
         newsroom.publish(news.clone());
         assert_eq!(listener.next().await.as_deref(), Some(&news));

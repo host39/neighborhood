@@ -3,9 +3,9 @@ use jiff::Timestamp;
 use jiff::civil::Weekday;
 use jiff_sqlx::ToSqlx;
 use neighborhood_core::{
-    DomainResult, GateRepository, ImageKind, Notification, PaginatedResult, PaginationOptions,
-    Pass, PassStanding, Photo, RequestFilter, Visit, VisitFilter, VisitorKind, VisitorRequest,
-    VisitorScope, WeeklyWindow,
+    Answer, Decision, DomainResult, GateRepository, ImageKind, Notification, PaginatedResult,
+    PaginationOptions, Pass, PassKey, PassStanding, Photo, Relation, RequestFilter, Visit,
+    VisitFilter, VisitorKind, VisitorRequest, VisitorScope, WeeklyWindow,
 };
 use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row};
@@ -25,6 +25,10 @@ const VOUCHED: &str = "(archived_at IS NULL AND EXISTS ( \
 const REQUEST: &str = "SELECT visitor_requests.*, label, EXISTS ( \
        SELECT FROM visitor_photos WHERE request_id = visitor_requests.id \
      ) AS has_photo FROM visitor_requests JOIN households ON households.id = household_id ";
+
+const VISIT: &str = "SELECT visits.*, label, ( \
+       SELECT answered_as FROM visitor_requests WHERE id = request_id \
+     ) AS answered_as FROM visits JOIN households ON households.id = household_id ";
 
 #[derive(Clone, Debug)]
 pub struct SqlxGateRepository {
@@ -89,6 +93,8 @@ fn pass(row: &PgRow) -> sqlx::Result<Pass> {
         created_by: row.try_get("created_by")?,
         kind: row.label("kind", VisitorKind::parse)?,
         visitor_name: row.try_get("visitor_name")?,
+        people: row.unsigned("people")?,
+        vehicle: row.try_get("vehicle")?,
         code: row.try_get("code")?,
         valid_from: row.time("valid_from")?,
         valid_until: row.time("valid_until")?,
@@ -99,6 +105,25 @@ fn pass(row: &PgRow) -> sqlx::Result<Pass> {
     })
 }
 
+fn answered_as(row: &PgRow) -> sqlx::Result<Option<Relation>> {
+    row.try_get::<Option<&str>, _>("answered_as")?
+        .map(|label| Relation::parse(label).ok_or_else(|| unreadable("answered_as")))
+        .transpose()
+}
+
+fn decision(row: &PgRow) -> sqlx::Result<Option<Decision>> {
+    let (Some(at), Some(answered_as)) = (row.optional_time("decided_at")?, answered_as(row)?)
+    else {
+        return Ok(None);
+    };
+    Ok(Some(Decision {
+        answer: row.label("answer", Answer::parse)?,
+        answered_as,
+        by: row.try_get("decided_by")?,
+        at,
+    }))
+}
+
 fn request(row: &PgRow) -> sqlx::Result<VisitorRequest> {
     Ok(VisitorRequest {
         id: row.try_get("id")?,
@@ -106,11 +131,12 @@ fn request(row: &PgRow) -> sqlx::Result<VisitorRequest> {
         household_label: row.try_get("label")?,
         kind: row.label("kind", VisitorKind::parse)?,
         visitor_name: row.try_get("visitor_name")?,
+        gate_id: row.try_get("gate_id")?,
+        phone: row.try_get("phone")?,
         note: row.try_get("note")?,
         created_at: row.time("created_at")?,
-        approved: row.try_get("approved")?,
-        decided_at: row.optional_time("decided_at")?,
-        decided_by: row.try_get("decided_by")?,
+        rung_at: row.optional_time("rung_at")?,
+        decision: decision(row)?,
         admitted_at: row.optional_time("admitted_at")?,
         has_photo: row.try_get("has_photo")?,
     })
@@ -123,22 +149,29 @@ fn visit(row: &PgRow) -> sqlx::Result<Visit> {
         household_label: row.try_get("label")?,
         pass_id: row.try_get("pass_id")?,
         request_id: row.try_get("request_id")?,
+        gate_id: row.try_get("gate_id")?,
         admitted_by: row.try_get("admitted_by")?,
+        answered_as: answered_as(row)?,
         kind: row.label("kind", VisitorKind::parse)?,
         visitor_name: row.try_get("visitor_name")?,
+        people: row.unsigned("people")?,
         entered_at: row.time("entered_at")?,
+        left_at: row.optional_time("left_at")?,
     })
 }
 
 async fn insert_visit(connection: &mut PgConnection, visit: &Visit) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO visits \
-         (entered_at, id, household_id, pass_id, request_id, admitted_by, kind, visitor_name) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+         (entered_at, people, id, household_id, gate_id, pass_id, request_id, admitted_by, kind, \
+          visitor_name) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(visit.entered_at.to_sqlx())
+    .bind(i32::from(visit.people))
     .bind(visit.id)
     .bind(visit.household_id)
+    .bind(visit.gate_id)
     .bind(visit.pass_id)
     .bind(visit.request_id)
     .bind(visit.admitted_by)
@@ -161,20 +194,22 @@ impl GateRepository for SqlxGateRepository {
                 .collect()
         });
         sqlx::query(
-            "INSERT INTO passes (valid_from, valid_until, created_at, from_time, to_time, id, \
-             household_id, created_by, kind, visitor_name, code, days) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+            "INSERT INTO passes (valid_from, valid_until, created_at, from_time, to_time, \
+             people, id, household_id, created_by, kind, visitor_name, vehicle, code, days) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         )
         .bind(pass.valid_from.to_sqlx())
         .bind(pass.valid_until.to_sqlx())
         .bind(pass.created_at.to_sqlx())
         .bind(weekly.map(|window| window.from.to_sqlx()))
         .bind(weekly.map(|window| window.to.to_sqlx()))
+        .bind(i32::from(pass.people))
         .bind(pass.id)
         .bind(pass.household_id)
         .bind(pass.created_by)
         .bind(pass.kind.as_str())
         .bind(&pass.visitor_name)
+        .bind(&pass.vehicle)
         .bind(&pass.code)
         .bind(days)
         .execute(&self.pool)
@@ -224,12 +259,17 @@ impl GateRepository for SqlxGateRepository {
         .map_err(internal("database.gate.pass.failed"))
     }
 
-    async fn find_pass(&self, code: &str) -> DomainResult<Option<(Pass, PassStanding)>> {
+    async fn find_pass(&self, key: PassKey<'_>) -> DomainResult<Option<(Pass, PassStanding)>> {
+        let (code, id) = match key {
+            PassKey::Code(code) => (Some(code), None),
+            PassKey::Id(id) => (None, Some(id)),
+        };
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT passes.*, label, {VOUCHED} AS vouched FROM passes \
-             JOIN households ON households.id = household_id WHERE code = $1"
+             JOIN households ON households.id = household_id WHERE code = $1 OR passes.id = $2"
         )))
         .bind(code)
+        .bind(id)
         .try_map(|row: PgRow| {
             let vouched = row.try_get("vouched")?;
             Ok((pass(&row)?, PassStanding { vouched }))
@@ -237,6 +277,33 @@ impl GateRepository for SqlxGateRepository {
         .fetch_optional(&self.pool)
         .await
         .map_err(internal("database.gate.find-pass.failed"))
+    }
+
+    async fn expected(
+        &self,
+        day: Weekday,
+        from: Timestamp,
+        until: Timestamp,
+    ) -> DomainResult<Vec<(Pass, Option<Timestamp>)>> {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT * FROM ( \
+               SELECT passes.*, label, ( \
+                 SELECT max(entered_at) FROM visits WHERE pass_id = passes.id AND entered_at >= $2 \
+               ) AS arrived_at \
+               FROM passes JOIN households ON households.id = household_id \
+               WHERE revoked_at IS NULL AND valid_from < $3 AND valid_until > $2 AND {VOUCHED} \
+             ) AS today \
+             WHERE arrived_at IS NOT NULL \
+               OR CASE WHEN days IS NULL THEN used_at IS NULL ELSE $1 = ANY (days) END \
+             ORDER BY id"
+        )))
+        .bind(i16::from(day.to_monday_one_offset()))
+        .bind(from.to_sqlx())
+        .bind(until.to_sqlx())
+        .try_map(|row: PgRow| Ok((pass(&row)?, row.optional_time("arrived_at")?)))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(internal("database.gate.expected.failed"))
     }
 
     async fn revoke_pass(&self, id: Uuid, now: Timestamp) -> DomainResult<bool> {
@@ -283,14 +350,16 @@ impl GateRepository for SqlxGateRepository {
             let mut transaction = self.pool.begin().await?;
             sqlx::query(
                 "INSERT INTO visitor_requests \
-                 (created_at, id, household_id, kind, visitor_name, note) \
-                 VALUES ($1, $2, $3, $4, $5, $6)",
+                 (created_at, id, household_id, gate_id, kind, visitor_name, phone, note) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
             )
             .bind(request.created_at.to_sqlx())
             .bind(request.id)
             .bind(request.household_id)
+            .bind(request.gate_id)
             .bind(request.kind.as_str())
             .bind(&request.visitor_name)
+            .bind(&request.phone)
             .bind(&request.note)
             .execute(&mut *transaction)
             .await?;
@@ -311,7 +380,7 @@ impl GateRepository for SqlxGateRepository {
         let pending = filter.pending_since.map(ToSqlx::to_sqlx);
         let condition = format!(
             "{} AND ($3::timestamptz IS NULL OR \
-               (approved IS NULL AND visitor_requests.created_at > $3))",
+               (answer IS NULL AND visitor_requests.created_at > $3))",
             within("visitor_requests.created_at")
         );
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -386,24 +455,20 @@ impl GateRepository for SqlxGateRepository {
             .map_err(internal("database.gate.photo.failed"))
     }
 
-    async fn decide(
-        &self,
-        id: Uuid,
-        approved: bool,
-        user_id: Uuid,
-        now: Timestamp,
-    ) -> DomainResult<bool> {
+    async fn decide(&self, id: Uuid, decision: &Decision) -> DomainResult<bool> {
         let decided = sqlx::query(
             "WITH decided AS ( \
-               UPDATE visitor_requests SET approved = $2, decided_by = $3, decided_at = $4 \
-               WHERE id = $1 AND approved IS NULL RETURNING id, approved \
-             ) SELECT pg_notify($5, json_build_object('type', 'visitor_answer', \
-               'request_id', id, 'approved', approved)::text) FROM decided",
+               UPDATE visitor_requests \
+               SET answer = $2, answered_as = $3, decided_by = $4, decided_at = $5 \
+               WHERE id = $1 AND answer IS NULL RETURNING id, answer \
+             ) SELECT pg_notify($6, json_build_object('type', 'visitor_answer', \
+               'request_id', id, 'answer', answer)::text) FROM decided",
         )
         .bind(id)
-        .bind(approved)
-        .bind(user_id)
-        .bind(now.to_sqlx())
+        .bind(decision.answer.as_str())
+        .bind(decision.answered_as.as_str())
+        .bind(decision.by)
+        .bind(decision.at.to_sqlx())
         .bind(CHANNEL)
         .execute(&self.pool)
         .await
@@ -411,12 +476,46 @@ impl GateRepository for SqlxGateRepository {
         Ok(decided.rows_affected() == 1)
     }
 
+    async fn ring(&self, id: Uuid, quiet_since: Timestamp, now: Timestamp) -> DomainResult<bool> {
+        let ring = async {
+            let mut transaction = self.pool.begin().await?;
+            let rung = sqlx::query(
+                "UPDATE visitor_requests SET rung_at = $3 \
+                 WHERE id = $1 AND answer IS NULL AND coalesce(rung_at, created_at) <= $2",
+            )
+            .bind(id)
+            .bind(quiet_since.to_sqlx())
+            .bind(now.to_sqlx())
+            .execute(&mut *transaction)
+            .await?;
+            if rung.rows_affected() == 0 {
+                return Ok(false);
+            }
+            // Unread and not pushed yet, so it goes to every device once more.
+            sqlx::query(
+                "WITH told AS ( \
+                   UPDATE notifications SET pushed_at = NULL, read_at = NULL \
+                   WHERE subject_id = $1 RETURNING * \
+                 ) SELECT pg_notify($2, json_build_object('type', 'notification', 'id', id, \
+                   'user_id', user_id, 'subject_id', subject_id, 'kind', kind, \
+                   'created_at', created_at)::text) FROM told",
+            )
+            .bind(id)
+            .bind(CHANNEL)
+            .execute(&mut *transaction)
+            .await?;
+            transaction.commit().await?;
+            Ok(true)
+        };
+        ring.await.map_err(internal("database.gate.ring.failed"))
+    }
+
     async fn admit_request(&self, visit: &Visit) -> DomainResult<bool> {
         let admit = async {
             let mut transaction = self.pool.begin().await?;
             let admitted = sqlx::query(
                 "UPDATE visitor_requests SET admitted_at = $2 \
-                 WHERE id = $1 AND approved AND admitted_at IS NULL",
+                 WHERE id = $1 AND answer = 'let_in' AND admitted_at IS NULL",
             )
             .bind(visit.request_id)
             .bind(visit.entered_at.to_sqlx())
@@ -443,8 +542,7 @@ impl GateRepository for SqlxGateRepository {
         let (homes, since) = arrays(&filter.scope);
         let condition = within("entered_at");
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT visits.*, label FROM visits JOIN households ON households.id = household_id \
-             WHERE {condition} ORDER BY visits.id DESC LIMIT $3 OFFSET $4"
+            "{VISIT} WHERE {condition} ORDER BY visits.id DESC LIMIT $3 OFFSET $4"
         )))
         .bind(&homes)
         .bind(&since)
@@ -464,6 +562,51 @@ impl GateRepository for SqlxGateRepository {
             items,
             total: count(total),
         })
+    }
+
+    async fn leave(&self, visit_id: Uuid, now: Timestamp) -> DomainResult<Option<Visit>> {
+        let leave = async {
+            sqlx::query("UPDATE visits SET left_at = $2 WHERE id = $1 AND left_at IS NULL")
+                .bind(visit_id)
+                .bind(now.to_sqlx())
+                .execute(&self.pool)
+                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!("{VISIT} WHERE visits.id = $1")))
+                .bind(visit_id)
+                .try_map(|row| visit(&row))
+                .fetch_optional(&self.pool)
+                .await
+        };
+        leave.await.map_err(internal("database.gate.leave.failed"))
+    }
+
+    async fn tally(
+        &self,
+        entered_since: Timestamp,
+        pending_since: Timestamp,
+        denied_since: Timestamp,
+    ) -> DomainResult<[u64; 3]> {
+        sqlx::query(
+            "SELECT \
+               (SELECT count(*) FROM visits WHERE left_at IS NULL AND entered_at > $1) AS inside, \
+               (SELECT count(*) FROM visitor_requests \
+                 WHERE answer IS NULL AND created_at > $2) AS waiting, \
+               (SELECT count(*) FROM visitor_requests \
+                 WHERE answer = 'deny' AND created_at >= $3) AS denied",
+        )
+        .bind(entered_since.to_sqlx())
+        .bind(pending_since.to_sqlx())
+        .bind(denied_since.to_sqlx())
+        .try_map(|row: PgRow| {
+            Ok([
+                row.unsigned("inside")?,
+                row.unsigned("waiting")?,
+                row.unsigned("denied")?,
+            ])
+        })
+        .fetch_one(&self.pool)
+        .await
+        .map_err(internal("database.gate.tally.failed"))
     }
 
     async fn purge(&self, before: Timestamp) -> DomainResult<u64> {

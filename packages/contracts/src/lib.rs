@@ -37,14 +37,17 @@ pub use crate::community::{
 pub use crate::envelopes::{DetailsResponse, ListResponse};
 pub use crate::error::ErrorResponse;
 pub use crate::gate::{
-    CreatePassRequest, CreateVisitorRequest, DecideVisitorRequest, GatePassResponse,
-    PassCheckResponse, PassCodeRequest, PassRefusal, PassResponse, VisitResponse, VisitorKind,
-    VisitorRequestResponse, VisitorRequestStatus, Weekday, WeeklyHours,
+    AdmitPassRequest, CreateGateRequest, CreatePassRequest, CreateVisitorRequest,
+    DecideVisitorRequest, ExpectedVisitorResponse, GatePassResponse, GateResponse, GateRules,
+    GateSummaryResponse, PassCheckResponse, PassCodeRequest, PassRefusal, PassResponse,
+    UpdateGateRequest, VisitResponse, VisitorAnswer, VisitorKind, VisitorRequestResponse,
+    VisitorRequestStatus, WatchEntryResponse, WatchRequest, Weekday, WeeklyHours,
 };
 pub use crate::health::{HealthResponse, ReadyResponse, RootResponse};
 pub use crate::households::{
     CreateHouseholdRequest, HomeResponse, HouseholdChoiceResponse, HouseholdDetailsResponse,
-    HouseholdResponse, MeResponse, MemberResponse, Role, UpdateHouseholdRequest,
+    HouseholdResponse, MeResponse, MemberResponse, Relation, Role, SaveMemberRequest,
+    UpdateHouseholdRequest,
 };
 pub use crate::notifications::{
     LiveEvent, NotificationKind, NotificationResponse, ReadNotificationsRequest,

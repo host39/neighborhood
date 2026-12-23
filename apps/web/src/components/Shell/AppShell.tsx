@@ -56,7 +56,7 @@ export const AppShell: FC<{ children: ReactNode }> = ({ children }) => {
             <NavLink
               key={to}
               to={to}
-              end={to === path.home}
+              end={to === path.home || to === path.gate}
               className={({ isActive }) => `nav-item ${isActive ? "nav-item-active" : ""}`}
             >
               <LineIcon name={name} className="size-4" />
@@ -94,7 +94,7 @@ export const AppShell: FC<{ children: ReactNode }> = ({ children }) => {
             <NavLink
               key={to}
               to={to}
-              end={to === path.home}
+              end={to === path.home || to === path.gate}
               className={({ isActive }) =>
                 `relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium ${
                   isActive ? "text-accent" : "text-muted"

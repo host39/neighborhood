@@ -5,4 +5,4 @@ import type { WeeklyHours } from "./WeeklyHours";
 /**
  * A pass as gate staff see it.
  */
-export type GatePassResponse = { id: string, householdId: string, householdLabel: string, kind: VisitorKind, visitorName: string, validFrom: string, validUntil: string, weekly: WeeklyHours | null, };
+export type GatePassResponse = { id: string, householdId: string, householdLabel: string, kind: VisitorKind, visitorName: string, people: number, vehicle: string | null, validFrom: string, validUntil: string, weekly: WeeklyHours | null, };

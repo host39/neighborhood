@@ -3,7 +3,9 @@
 import type {
   PassRefusal,
   PassResponse,
+  Relation,
   VisitorKind,
+  VisitorRequestResponse,
   VisitorRequestStatus,
   Weekday,
   WeeklyHours,
@@ -16,9 +18,16 @@ export const KIND_LABELS: Record<VisitorKind, string> = {
   help: "Daily Help",
 };
 
+export const RELATION_LABELS: Record<Relation, string> = {
+  owner: "Owner",
+  tenant: "Tenant",
+  family: "Family",
+};
+
 export const REQUEST_LABELS: Record<VisitorRequestStatus, string> = {
   pending: "Waiting",
   approved: "Approved",
+  left_at_gate: "Left at Gate",
   denied: "Denied",
   expired: "No Answer in Time",
   admitted: "Came In",
@@ -42,6 +51,27 @@ export const WEEKDAYS: { value: Weekday; label: string }[] = [
   { value: "saturday", label: "Sat" },
   { value: "sunday", label: "Sun" },
 ];
+
+/** `Approved by Tenant`, for an answer of the household. */
+export function requestLabel({
+  status,
+  answeredAs,
+}: Pick<VisitorRequestResponse, "status" | "answeredAs">): string {
+  const label = REQUEST_LABELS[status];
+  return answeredAs && (status === "approved" || status === "denied")
+    ? `${label} by ${RELATION_LABELS[answeredAs]}`
+    : label;
+}
+
+/** `Meera and 2 More`. */
+export const formatParty = (name: string, people: number) =>
+  people > 1 ? `${name} and ${people - 1} More` : name;
+
+/** How long ago `at` was, as `1:48`. */
+export function formatWait(at: string, now = Date.now()): string {
+  const seconds = Math.max(0, Math.floor((now - new Date(at).getTime()) / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
 const DAY_MS = 86_400_000;
 

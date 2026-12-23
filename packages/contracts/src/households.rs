@@ -21,6 +21,17 @@ pub enum Role {
     Resident,
 }
 
+/// What somebody is to a home.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum Relation {
+    Owner,
+    Tenant,
+    /// Lives with the owner or the tenant.
+    Family,
+}
+
 /// `GET /api/me`.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
@@ -40,6 +51,9 @@ pub struct HomeResponse {
     pub label: String,
     /// Square feet.
     pub area: u32,
+    pub relation: Relation,
+    /// The caller owns the home and lives elsewhere.
+    pub absent: bool,
     /// When the caller joined.
     pub since: Timestamp,
 }
@@ -71,7 +85,19 @@ pub struct MemberResponse {
     pub user_id: Uuid,
     /// `null` when the account is disabled.
     pub name: Option<String>,
+    pub relation: Relation,
+    /// An owner who lives elsewhere.
+    pub absent: bool,
     pub since: Timestamp,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct SaveMemberRequest {
+    pub relation: Relation,
+    /// Lives elsewhere, which only an owner can. `false` when left out.
+    pub absent: Option<bool>,
 }
 
 /// A household as gate staff see it.
