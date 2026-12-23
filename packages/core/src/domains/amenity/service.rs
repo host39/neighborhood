@@ -40,11 +40,12 @@ impl AmenityService {
         &self,
         actor: &Actor,
         archived: bool,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<Amenity>> {
         self.residency.require_community(actor).await?;
         self.amenities
-            .list(archived && actor.on_committee(), page)
+            .list(archived && actor.on_committee(), query, page)
             .await
     }
 

@@ -24,9 +24,11 @@ type AccountMenuProps = {
   more?: Destination[];
   /** Shows the name too, at the bottom of the side bar. */
   isWide?: boolean;
+  /** Shows the keyboard shortcuts, where there is a keyboard. */
+  onShortcuts?: () => void;
 };
 
-export const AccountMenu: FC<AccountMenuProps> = ({ more = [], isWide = false }) => {
+export const AccountMenu: FC<AccountMenuProps> = ({ more = [], isWide = false, onShortcuts }) => {
   const session = useSession();
   const navigate = useNavigate();
   const { displayName } = session.user;
@@ -62,6 +64,11 @@ export const AccountMenu: FC<AccountMenuProps> = ({ more = [], isWide = false })
       <MenuItem icon="settings" onSelect={() => navigate(path.settings)}>
         Settings
       </MenuItem>
+      {onShortcuts && (
+        <MenuItem icon="keypad" onSelect={onShortcuts}>
+          Keyboard Shortcuts
+        </MenuItem>
+      )}
       <MenuItem icon="signOut" isDanger onSelect={session.signOut}>
         Sign Out
       </MenuItem>

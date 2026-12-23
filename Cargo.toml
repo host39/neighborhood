@@ -11,6 +11,7 @@ license = "AGPL-3.0-only"
 
 [workspace.dependencies]
 # Internal crates
+neighborhood-assistant = { path = "packages/assistant" }
 neighborhood-contracts = { path = "packages/contracts" }
 neighborhood-core = { path = "packages/core" }
 neighborhood-database = { path = "packages/database" }
@@ -38,7 +39,7 @@ js-sys = "0.3.77"
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 # Signs and encrypts Web Push messages. sqlx uses it too.
 ring = "0.17.14"
-# TLS to the push services: aws-lc-rs with the hybrid post-quantum key exchange X25519MLKEM768 first.
+# TLS to the push services and the language model: aws-lc-rs with the hybrid post-quantum key exchange X25519MLKEM768 first.
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 # Accounts, sessions and roles, through the facade only. Pinned by commit until a release tag.
 rsauth = { git = "https://github.com/atb00ker/rsauth", rev = "d78d451cf807796c44a1da7caabfcf9ea456835b", default-features = false }

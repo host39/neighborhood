@@ -14,6 +14,8 @@ export type Session = {
   isGate: boolean;
   /** Lives here, which administrators can too. */
   isResident: boolean;
+  /** May ask the server's AI model. */
+  hasAssistant: boolean;
   /** Shows a new name at once. */
   setUser: (user: UserResponse) => void;
   signOut: () => Promise<void>;

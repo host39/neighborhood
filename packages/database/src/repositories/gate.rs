@@ -380,25 +380,30 @@ impl GateRepository for SqlxGateRepository {
         let pending = filter.pending_since.map(ToSqlx::to_sqlx);
         let condition = format!(
             "{} AND ($3::timestamptz IS NULL OR \
-               (answer IS NULL AND visitor_requests.created_at > $3))",
+               (answer IS NULL AND visitor_requests.created_at > $3)) \
+             AND ($4::text IS NULL OR \
+               strpos(lower(concat_ws(' ', label, visitor_name, phone, note)), $4) > 0)",
             within("visitor_requests.created_at")
         );
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "{REQUEST} WHERE {condition} ORDER BY visitor_requests.id DESC LIMIT $4 OFFSET $5"
+            "{REQUEST} WHERE {condition} ORDER BY visitor_requests.id DESC LIMIT $5 OFFSET $6"
         )))
         .bind(&homes)
         .bind(&since)
         .bind(pending)
+        .bind(&filter.query)
         .bind(limit)
         .bind(offset)
         .try_map(|row| request(&row))
         .fetch_all(&self.pool);
         let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT count(*) FROM visitor_requests WHERE {condition}"
+            "SELECT count(*) FROM visitor_requests \
+             JOIN households ON households.id = household_id WHERE {condition}"
         )))
         .bind(&homes)
         .bind(&since)
         .bind(pending)
+        .bind(&filter.query)
         .fetch_one(&self.pool);
         let (items, total) =
             tokio::try_join!(rows, total).map_err(internal("database.gate.requests.failed"))?;

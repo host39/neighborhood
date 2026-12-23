@@ -21,6 +21,7 @@ futures-util = { workspace = true }
 hyper = { workspace = true, features = ["http1", "server"] }
 jiff = { workspace = true }
 hyper-util = { workspace = true, features = ["http1", "server-graceful", "service", "tokio"] }
+neighborhood-assistant = { workspace = true }
 neighborhood-contracts = { workspace = true }
 neighborhood-core = { workspace = true }
 neighborhood-database = { workspace = true }

@@ -1,6 +1,7 @@
 //! API configuration parsed from environment variables. See `docs/env.md`.
 
 use jiff::tz::TimeZone;
+use neighborhood_assistant::{ApiKey, ModelConfig, model_url};
 use neighborhood_core::{Environment, GateSettings, LogLevel};
 use neighborhood_database::{DbConfig, Env, EnvError, EnvParser};
 use neighborhood_middleware::origin;
@@ -21,6 +22,8 @@ pub struct AppConfig {
     pub gate: GateSettings,
     /// `None` leaves push off.
     pub push: Option<PushConfig>,
+    /// `None` leaves the assistant off.
+    pub model: Option<ModelConfig>,
     pub identity: IdentityConfig,
 }
 
@@ -63,6 +66,7 @@ impl AppConfig {
             parser.reject("VISITOR_RETENTION_DAYS");
         }
         let push = push(&mut parser);
+        let model = model(&mut parser);
         let identity = IdentityConfig::parse(env);
         for field in identity.as_ref().err().into_iter().flatten() {
             parser.reject(field);
@@ -86,6 +90,7 @@ impl AppConfig {
                 retention_days,
             },
             push,
+            model,
             identity: identity.map_err(invalid)?,
         })
     }
@@ -114,6 +119,32 @@ fn push(parser: &mut EnvParser) -> Option<PushConfig> {
         key: key?,
         contact: contact?,
         private_hosts,
+    })
+}
+
+/// The assistant needs an address and a model. Without either, it is off.
+fn model(parser: &mut EnvParser) -> Option<ModelConfig> {
+    let url = parser.optional("AI_URL");
+    let model = parser.optional("AI_MODEL");
+    let key = parser.optional("AI_KEY");
+    if url.is_none() && model.is_none() {
+        return None;
+    }
+    let url = url.and_then(|url| model_url(&url));
+    if url.is_none() {
+        parser.reject("AI_URL");
+    }
+    if model.is_none() {
+        parser.reject("AI_MODEL");
+    }
+    let parsed = key.as_deref().map(ApiKey::parse);
+    if parsed.as_ref().is_some_and(Option::is_none) {
+        parser.reject("AI_KEY");
+    }
+    Some(ModelConfig {
+        url: url?,
+        model: model?,
+        key: parsed.flatten(),
     })
 }
 
@@ -206,6 +237,30 @@ mod tests {
             error.fields,
             vec!["COMMUNITY_TIME_ZONE", "VISITOR_RETENTION_DAYS"]
         );
+    }
+
+    #[test]
+    fn the_assistant_needs_an_address_and_a_model() {
+        let parse = |extra: &[(&str, &str)]| {
+            let local = [("ENVIRONMENT", "local")];
+            AppConfig::parse(&env(&[&local, extra].concat()))
+        };
+        assert!(parse(&[]).expect("valid").model.is_none());
+        let local = [
+            ("AI_URL", "http://localhost:11434/v1"),
+            ("AI_MODEL", "small"),
+        ];
+        let model = parse(&local).expect("valid").model;
+        assert!(model.expect("on").key.is_none());
+        for (extra, field) in [
+            (vec![local[0]], "AI_MODEL"),
+            (vec![local[1]], "AI_URL"),
+            (vec![("AI_URL", "localhost"), local[1]], "AI_URL"),
+            (vec![local[0], local[1], ("AI_KEY", "two\nlines")], "AI_KEY"),
+        ] {
+            let error = parse(&extra).expect_err("refused");
+            assert_eq!(error.fields, [field]);
+        }
     }
 
     #[test]

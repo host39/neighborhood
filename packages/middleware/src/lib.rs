@@ -17,7 +17,7 @@ pub mod request_id;
 pub mod request_logger;
 
 pub use crate::cors::{CorsOptions, cors, origin};
-pub use crate::deadline::{REQUEST_TIMEOUT, deadline};
+pub use crate::deadline::{REQUEST_TIMEOUT, SlowRoute, deadline};
 pub use crate::error_handler::{HttpError, method_not_allowed, not_found};
 pub use crate::extract::{JsonBody, PathParams, QueryParams, RawBody};
 pub use crate::headers::security_headers;

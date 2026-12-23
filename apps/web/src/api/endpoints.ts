@@ -59,6 +59,8 @@ const API = {
   conversations: "/api/conversations",
   conversation: (user: string) => `/api/conversations/${id(user)}`,
   readConversation: (user: string) => `/api/conversations/${id(user)}/read`,
+  search: (query: string) => `/api/search?q=${encodeURIComponent(query)}`,
+  assistant: "/api/assistant",
   posts: "/api/posts",
   post: (post: string) => `/api/posts/${id(post)}`,
   notifications: "/api/notifications",

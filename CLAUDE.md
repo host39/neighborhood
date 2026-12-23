@@ -13,6 +13,7 @@ Start with the [DotMCP development working agreement](https://github.com/atb00ke
 | HTTP and shared types | [API response patterns](.claude/skills/api-response-patterns/SKILL.md), [contract generation](docs/adr/004-contracts-and-type-sharing.md) and [Bruno tests](.claude/skills/bruno-tests/SKILL.md) |
 | Authentication | [RSAuth integration](.claude/rules/rsauth.md) in `apps/api/src/helpers/auth.rs`, and [roles and residency](docs/adr/006-roles-and-residency.md) |
 | Live updates and push | [ADR-007](docs/adr/007-live-news-and-push.md): `packages/database/src/news.rs`, `apps/api/src/helpers/{news,push}.rs` and `packages/push` |
+| Search and assistant | [ADR-010](docs/adr/010-assistant.md): `packages/core/src/domains/{search,assistant}` ask the other services as the caller, and `packages/assistant` is the model's client |
 | Encrypted messages | [ADR-008](docs/adr/008-encrypted-messages.md): `packages/vault` is the client side, `Keyrings` in `apps/api/src/helpers/auth.rs` the server's check |
 | Product | [Requirements](docs/product/requirements.md) and [what covers each](docs/product/coverage.md) |
 | Database and runtime | [SQLx migrations](.claude/rules/migrations.md), [container deployment](docs/deployment-container.md) and [environment variables](docs/env.md) |

@@ -43,6 +43,7 @@ export const Row: FC<RowProps> = ({
           <Link
             to={to}
             onClick={onOpen}
+            data-row
             aria-current={isSelected ? "page" : undefined}
             className="block after:absolute after:inset-0 after:rounded-md"
           >

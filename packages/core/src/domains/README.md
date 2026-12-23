@@ -19,6 +19,8 @@ domains/<domain>/
 | `gate` | Passes (`pass.rs`), visitors who wait, their photos, and visits |
 | `community` | The directory, contact settings, messages and posts |
 | `notification` | What people are told about |
+| `search` | One search, through the other services |
+| `assistant` | Questions to a language model, and what it may look up |
 
 ## Rules
 

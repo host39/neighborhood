@@ -4,6 +4,7 @@
 //! the application's behind its guard.
 
 pub mod amenities;
+pub mod assistant;
 pub mod billing;
 pub mod community;
 pub mod convert;
@@ -17,6 +18,7 @@ pub mod households;
 pub mod input;
 pub mod notifications;
 pub mod push;
+pub mod search;
 pub mod team;
 pub mod tickets;
 
@@ -43,6 +45,8 @@ use crate::helpers::auth::Identity;
         (name = "tickets", description = "The help desk"),
         (name = "gate", description = "Passes, visitors, visits and how the gate works"),
         (name = "community", description = "Neighbors, messages and posts"),
+        (name = "search", description = "One search over everything the caller may see"),
+        (name = "assistant", description = "Questions in plain words, for administrators"),
         (name = "notifications", description = "What the caller is told about")
     ),
     components(schemas(ErrorResponse))
@@ -71,6 +75,8 @@ fn api() -> OpenApiRouter<AppState> {
         .merge(notifications::router())
         .merge(events::router())
         .merge(push::router())
+        .merge(search::router())
+        .merge(assistant::router())
 }
 
 #[cfg(test)]

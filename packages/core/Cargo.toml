@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+futures-util = { workspace = true }
 jiff = { workspace = true, features = ["tzdb-bundle-always"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

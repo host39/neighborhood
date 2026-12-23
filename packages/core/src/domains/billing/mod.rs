@@ -6,8 +6,8 @@ mod repository;
 mod service;
 
 pub use crate::domains::billing::entities::{
-    Bill, BillFilter, BillLine, BillStatus, BillingSummary, ChargeBasis, ExtraCharge, IssuePreview,
-    IssueSummary, Month, Payment, PaymentMethod, Rate, Standing, Terms,
+    Bill, BillFilter, BillLine, BillStatus, BillingSummary, ChargeBasis, ExtraCharge, HomeStanding,
+    IssuePreview, IssueSummary, Month, Payment, PaymentMethod, Rate, Standing, Terms,
 };
 pub use crate::domains::billing::repository::BillingRepository;
 pub use crate::domains::billing::service::BillingService;

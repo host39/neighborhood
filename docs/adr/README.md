@@ -4,7 +4,7 @@ This directory captures significant technical decisions for the project. Each AD
 
 To add a new ADR:
 
-1. Copy `000-template.md` to a new file with the next number in sequence (for example `010-my-decision.md`).
+1. Copy `000-template.md` to a new file with the next number in sequence (for example `011-my-decision.md`).
 2. Fill in the sections and set the status.
 3. Update the status of any ADRs this one supersedes.
 
@@ -19,3 +19,4 @@ To add a new ADR:
 - [007 - Live News and Push](./007-live-news-and-push.md)
 - [008 - Encrypted Messages](./008-encrypted-messages.md)
 - [009 - A Web App on Every Device](./009-web-app-on-every-device.md)
+- [010 - Questions Answered by an AI Model](./010-assistant.md)

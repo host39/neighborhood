@@ -62,6 +62,7 @@ pub async fn list(
             status,
             category,
             filter.unresolved,
+            None,
             paging.options()?,
         )
         .await?;

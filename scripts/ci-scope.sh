@@ -25,7 +25,7 @@ classify() (
         rust=true image=true
         [[ "$path" != packages/contracts/* && "$path" != packages/vault/* ]] || web=true ;;
       apps/web/*|scripts/build-wasm.sh) web=true ;;
-      apps/api/*|packages/core/*|packages/database/*|packages/logger/*|packages/middleware/*|packages/push/*)
+      apps/api/*|packages/assistant/*|packages/core/*|packages/database/*|packages/logger/*|packages/middleware/*|packages/push/*)
         rust=true ;;
       rustfmt.toml) rust=true ;;
       packages/contracts/*|packages/vault/*) rust=true web=true ;;

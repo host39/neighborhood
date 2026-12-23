@@ -48,6 +48,16 @@ Tells residents about a visitor while the app is closed ([ADR-007](./adr/007-liv
 
 A push service needs `https` with a certificate from a public authority. A private one is not supported.
 
+## Assistant
+
+Lets administrators ask questions in plain words ([ADR-010](./adr/010-assistant.md)). It is off unless both `AI_URL` and `AI_MODEL` are set. Setting only one stops the server at startup. The model server receives the names, bills, tickets and visitors that a question needs.
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `AI_URL` | No | none | The base address of an OpenAI-compatible API, for example `http://localhost:11434/v1` for Ollama. The server adds `/chat/completions`. Use `http` only inside your own network |
+| `AI_MODEL` | No | none | The name of the model. It has to support tool calls |
+| `AI_KEY` | No | none | Sent as a bearer token |
+
 ## Migrate and Seed Binaries
 
 The local `migrate` binary and `server migrate` apply migrations even when `AUTO_MIGRATE=false`. Only these manual commands use the optional `DB_READONLY_*` pair. Avoid passing those credentials to the running API.

@@ -6,7 +6,8 @@ mod residency;
 mod service;
 
 pub use crate::domains::household::entities::{
-    Home, Household, HouseholdChange, HouseholdDetails, Member, Membership, Relation,
+    Home, Household, HouseholdChange, HouseholdDetails, Member, Membership, RegisteredHome,
+    Relation,
 };
 pub use crate::domains::household::repository::HouseholdRepository;
 pub use crate::domains::household::residency::Residency;

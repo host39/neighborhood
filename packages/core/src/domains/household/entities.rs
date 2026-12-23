@@ -116,6 +116,13 @@ pub struct HouseholdDetails {
     pub members: Vec<Member>,
 }
 
+/// A household in use with the names of the people who belong to it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RegisteredHome {
+    pub household: Household,
+    pub residents: Vec<String>,
+}
+
 /// A household the caller belongs to.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Home {

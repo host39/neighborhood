@@ -455,6 +455,29 @@ pub fn watch_entry(entry: core::WatchEntry) -> wire::WatchEntryResponse {
     }
 }
 
+pub fn search_results(found: core::SearchResults) -> wire::SearchResponse {
+    let home = |found: core::HomeResult| wire::HomeResultResponse {
+        id: found.home.household.id,
+        label: found.home.household.label,
+        area: found.home.household.area,
+        residents: found.home.residents,
+        overdue: found.overdue,
+    };
+    let names = found.ticket_names;
+    wire::SearchResponse {
+        homes: found.homes.into_iter().map(home).collect(),
+        neighbors: found.neighbors.into_iter().map(neighbor).collect(),
+        tickets: found
+            .tickets
+            .into_iter()
+            .map(|found| ticket(found, &names))
+            .collect(),
+        visitors: found.visitors.into_iter().map(visitor_request).collect(),
+        posts: found.posts.into_iter().map(post).collect(),
+        amenities: found.amenities.into_iter().map(amenity).collect(),
+    }
+}
+
 pub fn visitor_request(view: core::RequestView) -> wire::VisitorRequestResponse {
     let core::RequestView {
         request,

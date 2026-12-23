@@ -369,6 +369,19 @@ pub enum Standing {
     Paid,
 }
 
+/// How a home stands with its bills.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HomeStanding {
+    pub household_id: Uuid,
+    pub household_label: String,
+    /// Bills that were paid after their due date, or are overdue now.
+    pub late: u32,
+    pub overdue: u32,
+    /// Everything unpaid, with late fees, in minor units.
+    pub owed: u64,
+    pub currency: String,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BillFilter {
     /// `None` is every household.

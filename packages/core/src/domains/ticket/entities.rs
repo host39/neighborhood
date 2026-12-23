@@ -218,13 +218,15 @@ pub enum TicketScope {
     Involved(Uuid),
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TicketFilter {
     pub scope: TicketScope,
     pub status: Option<TicketStatus>,
     pub category: Option<TicketCategory>,
     /// Only tickets that still need somebody: neither resolved nor closed.
     pub unresolved: bool,
+    /// Part of the title, the text or the household's label, in lowercase.
+    pub query: Option<String>,
 }
 
 #[cfg(test)]

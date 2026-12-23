@@ -217,7 +217,7 @@ pub async fn requests(
 ) -> Result<List<VisitorRequestResponse>, HttpError> {
     let found = state
         .gate
-        .requests(&caller, filter.pending, paging.options()?)
+        .requests(&caller, filter.pending, None, paging.options()?)
         .await?;
     Ok(page(found, convert::visitor_request))
 }

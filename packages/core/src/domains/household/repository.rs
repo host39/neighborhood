@@ -17,6 +17,9 @@ pub trait HouseholdRepository: Send + Sync {
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<Household>>;
 
+    /// The households in use by label, each with its members.
+    async fn registry(&self) -> DomainResult<Vec<(Household, Vec<Uuid>)>>;
+
     /// `false` when another household has the label.
     async fn insert(&self, household: &Household) -> DomainResult<bool>;
 

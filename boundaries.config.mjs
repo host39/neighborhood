@@ -30,6 +30,7 @@ export default {
       from: "neighborhood-core",
       to: [
         "neighborhood-api",
+        "neighborhood-assistant",
         "neighborhood-contracts",
         "neighborhood-database",
         "neighborhood-logger",
@@ -78,6 +79,20 @@ export default {
       severity: "error",
       comment: "packages/push sends messages; what to send and to whom is core's",
       from: "neighborhood-push",
+      to: [
+        "neighborhood-api",
+        "neighborhood-contracts",
+        "neighborhood-database",
+        "axum",
+        "sqlx",
+        ...RSAUTH,
+      ],
+    },
+    {
+      name: "assistant-no-database",
+      severity: "error",
+      comment: "packages/assistant talks to the model; what the model may look up is core's",
+      from: "neighborhood-assistant",
       to: [
         "neighborhood-api",
         "neighborhood-contracts",

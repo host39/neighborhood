@@ -54,9 +54,17 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 | Self-hosted | Done: one API image and Postgres ([container deployment](../deployment-container.md)) |
 | Fast on phones, with or without Tauri | Done as a web app that can be installed, without Tauri. Measured in [ADR-009](../adr/009-web-app-on-every-device.md) |
 
-## Left Out of the Screens
+## Beyond the Requirements
 
-The designs show more than the requirements ask for. These have no data behind them yet: one search over everything, and calls inside the app. A call needs a relay server for sound that every community would have to run, so the gate rings again instead.
+| From the designs | State |
+| --- | --- |
+| One search over everything | Done: `/api/search`, as far as each person may see. Messages are encrypted and stay out |
+| Keyboard shortcuts | Done: press `?` for the list. Each person has those for their own pages |
+| Ask AI | Done, off by default: `/api/assistant` for administrators, once the server has a model ([ADR-010](../adr/010-assistant.md)). It only reads |
+| Calls inside the app | Left out. The gate rings again instead |
+| Selecting several rows, an archive page and a home page people arrange themselves | Left out |
+
+A call needs a relay server for sound that every community would have to run.
 
 Optional hardening waits for a decision in [#17](https://github.com/host39/neighborhood/issues/17).
 
@@ -81,4 +89,6 @@ These were not specified. Each is one constant or setting.
 | A due date is never in the past: bills issued after this month's due day are due next month | `packages/core/src/domains/billing/entities.rs` |
 | One reminder a day by hand for each bill, and at most five extra charges | `packages/core/src/domains/billing/service.rs` |
 | Bookings need no approval. The committee manages the slots | `packages/core/src/domains/amenity/service.rs` |
+| Search shows five results of each kind | `packages/core/src/domains/search/service.rs` |
+| A question may cause eight rounds of look-ups and take two minutes | `packages/core/src/domains/assistant/service.rs`, `apps/api/src/lib.rs` |
 | Slots last at most 24 hours and are published at most a year ahead | `packages/core/src/domains/amenity/entities.rs` |

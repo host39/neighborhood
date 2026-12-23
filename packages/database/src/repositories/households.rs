@@ -80,6 +80,19 @@ impl HouseholdRepository for SqlxHouseholdRepository {
         })
     }
 
+    async fn registry(&self) -> DomainResult<Vec<(Household, Vec<Uuid>)>> {
+        sqlx::query(
+            "SELECT households.*, ARRAY( \
+               SELECT user_id FROM household_members WHERE household_id = households.id \
+               ORDER BY since, user_id \
+             ) AS members FROM households WHERE archived_at IS NULL ORDER BY lower(label), id",
+        )
+        .try_map(|row| Ok((household(&row)?, row.try_get("members")?)))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(internal("database.households.registry.failed"))
+    }
+
     async fn insert(&self, household: &Household) -> DomainResult<bool> {
         let inserted = sqlx::query(
             "INSERT INTO households (created_at, area, id, label) VALUES ($1, $2, $3, $4) \

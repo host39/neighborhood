@@ -4,7 +4,7 @@ use jiff::civil::Date;
 use jiff_sqlx::ToSqlx;
 use neighborhood_core::{
     Bill, BillFilter, BillLine, BillingRepository, BillingSummary, ChargeBasis, DomainResult,
-    ExtraCharge, Household, Month, Notification, NotificationKind, PaginatedResult,
+    ExtraCharge, HomeStanding, Household, Month, Notification, NotificationKind, PaginatedResult,
     PaginationOptions, Payment, PaymentMethod, Rate, Standing, Terms, notify,
 };
 use sqlx::postgres::PgRow;
@@ -389,6 +389,41 @@ impl BillingRepository for SqlxBillingRepository {
         .fetch_one(&self.pool)
         .await
         .map_err(internal("database.billing.summary.failed"))
+    }
+
+    async fn homes(
+        &self,
+        since: Option<Month>,
+        currency: &str,
+        today: Date,
+    ) -> DomainResult<Vec<HomeStanding>> {
+        sqlx::query(
+            "SELECT household_id, label, \
+               count(*) FILTER (WHERE ($1::date IS NULL OR month >= $1) \
+                 AND (paid_on > due_on OR (paid_at IS NULL AND due_on < $2))) AS late, \
+               count(*) FILTER (WHERE paid_at IS NULL AND due_on < $2) AS overdue, \
+               coalesce(sum(amount + CASE WHEN due_on < $2 THEN late_fee ELSE 0 END) \
+                 FILTER (WHERE paid_at IS NULL), 0)::bigint AS owed \
+             FROM bills JOIN households ON households.id = household_id \
+             WHERE voided_at IS NULL AND currency = $3 \
+             GROUP BY household_id, label ORDER BY lower(label), household_id",
+        )
+        .bind(since.map(|month| month.first_day().to_sqlx()))
+        .bind(today.to_sqlx())
+        .bind(currency)
+        .try_map(|row: PgRow| {
+            Ok(HomeStanding {
+                household_id: row.try_get("household_id")?,
+                household_label: row.try_get("label")?,
+                late: row.unsigned("late")?,
+                overdue: row.unsigned("overdue")?,
+                owed: row.unsigned("owed")?,
+                currency: currency.to_owned(),
+            })
+        })
+        .fetch_all(&self.pool)
+        .await
+        .map_err(internal("database.billing.homes.failed"))
     }
 
     async fn pay(&self, id: Uuid, payment: &Payment) -> DomainResult<bool> {

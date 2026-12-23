@@ -113,7 +113,12 @@ const Reply: FC<{ details: TicketDetailsResponse }> = ({ details: { ticket } }) 
           Send
         </Button>
         {isWorker && !isDone && (
-          <Button variant="secondary" disabled={isRunning} onClick={() => send("resolved")}>
+          <Button
+            variant="secondary"
+            data-shortcut="e"
+            disabled={isRunning}
+            onClick={() => send("resolved")}
+          >
             Mark Resolved
           </Button>
         )}

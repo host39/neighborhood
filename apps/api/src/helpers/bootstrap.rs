@@ -4,10 +4,12 @@
 use std::sync::Arc;
 
 use axum::Router;
+use neighborhood_assistant::ChatModel;
 use neighborhood_core::{
-    AmenityService, BillingService, BoxError, Clock, CommunityService, GateDeskService,
-    GateService, GateSettings, HouseholdRepository, HouseholdService, NotificationService,
-    PushSender, PushService, Residency, SystemClock, TeamRepository, TeamService, TicketService,
+    AmenityService, AssistantService, AssistantTools, BillingService, BoxError, Clock,
+    CommunityService, GateDeskService, GateService, GateSettings, HouseholdRepository,
+    HouseholdService, LanguageModel, NotificationService, PushSender, PushService, Residency,
+    SearchService, SystemClock, TeamRepository, TeamService, TicketService,
 };
 use neighborhood_database::operations::migrate;
 use neighborhood_database::repositories::{
@@ -51,12 +53,17 @@ impl ApiContext {
             Some(config) => Some(Arc::new(WebPush::new(config)?) as Arc<dyn PushSender>),
             None => None,
         };
+        let model = match config.model.clone() {
+            Some(config) => Some(Arc::new(ChatModel::new(config)?) as Arc<dyn LanguageModel>),
+            None => None,
+        };
         let state = wire(
             db.clone(),
             &identity,
             Arc::new(SystemClock),
             config.gate.clone(),
             sender,
+            model,
         );
         let newsroom = state.newsroom.clone();
         let mut background = JoinSet::new();
@@ -82,13 +89,15 @@ impl ApiContext {
     }
 }
 
-/// Builds every service on its repository. Without a `sender`, push is off.
+/// Builds every service on its repository. Without a `sender`, push is off, and without a `model`,
+/// the assistant is.
 pub fn wire(
     db: DbPool,
     identity: &Identity,
     clock: Arc<dyn Clock>,
     gate: GateSettings,
     sender: Option<Arc<dyn PushSender>>,
+    model: Option<Arc<dyn LanguageModel>>,
 ) -> AppState {
     let team: Arc<dyn TeamRepository> = Arc::new(SqlxTeamRepository::new(db.clone()));
     let duties = Duties::new(Arc::clone(&team));
@@ -97,50 +106,74 @@ pub fn wire(
         Arc::new(SqlxHouseholdRepository::new(db.clone()));
     let residency = Residency::new(Arc::clone(&households));
     let gate_desk = Arc::new(SqlxGateDeskRepository::new(db.clone()));
+    let zone = gate.zone.clone();
+    let household_service = Arc::new(HouseholdService::new(
+        Arc::clone(&households),
+        accounts.clone(),
+        Arc::clone(&clock),
+    ));
+    let billing = Arc::new(BillingService::new(
+        Arc::new(SqlxBillingRepository::new(db.clone())),
+        residency.clone(),
+        Arc::clone(&clock),
+        gate.zone.clone(),
+    ));
+    let amenities = Arc::new(AmenityService::new(
+        Arc::new(SqlxAmenityRepository::new(db.clone())),
+        residency.clone(),
+        Arc::clone(&clock),
+    ));
+    let tickets = Arc::new(TicketService::new(
+        Arc::new(SqlxTicketRepository::new(db.clone())),
+        residency.clone(),
+        accounts.clone(),
+        Arc::clone(&clock),
+    ));
+    let gate_service = Arc::new(GateService::new(
+        Arc::new(SqlxGateRepository::new(db.clone())),
+        gate_desk.clone(),
+        households,
+        accounts.clone(),
+        Arc::clone(&clock),
+        gate,
+    ));
+    let community = Arc::new(CommunityService::new(
+        Arc::new(SqlxCommunityRepository::new(db.clone())),
+        residency.clone(),
+        accounts.clone(),
+        Arc::new(identity.key_groups()),
+        Arc::clone(&clock),
+    ));
+    let search = SearchService {
+        households: Arc::clone(&household_service),
+        billing: Arc::clone(&billing),
+        community: Arc::clone(&community),
+        tickets: Arc::clone(&tickets),
+        gate: Arc::clone(&gate_service),
+        amenities: Arc::clone(&amenities),
+    };
+    let tools = AssistantTools {
+        households: Arc::clone(&household_service),
+        billing: Arc::clone(&billing),
+        tickets: Arc::clone(&tickets),
+        gate: Arc::clone(&gate_service),
+        amenities: Arc::clone(&amenities),
+        community: Arc::clone(&community),
+        zone,
+    };
     AppState {
-        households: Arc::new(HouseholdService::new(
-            Arc::clone(&households),
-            accounts.clone(),
-            Arc::clone(&clock),
-        )),
+        households: household_service,
         team: Arc::new(TeamService::new(team, accounts.clone(), Arc::clone(&clock))),
-        billing: Arc::new(BillingService::new(
-            Arc::new(SqlxBillingRepository::new(db.clone())),
-            residency.clone(),
-            Arc::clone(&clock),
-            gate.zone.clone(),
-        )),
-        amenities: Arc::new(AmenityService::new(
-            Arc::new(SqlxAmenityRepository::new(db.clone())),
-            residency.clone(),
-            Arc::clone(&clock),
-        )),
-        tickets: Arc::new(TicketService::new(
-            Arc::new(SqlxTicketRepository::new(db.clone())),
-            residency.clone(),
-            accounts.clone(),
-            Arc::clone(&clock),
-        )),
-        gate: Arc::new(GateService::new(
-            Arc::new(SqlxGateRepository::new(db.clone())),
-            gate_desk.clone(),
-            households,
-            accounts.clone(),
-            Arc::clone(&clock),
-            gate,
-        )),
+        billing,
+        amenities,
+        tickets,
+        gate: gate_service,
         gate_desk: Arc::new(GateDeskService::new(
             gate_desk,
-            residency.clone(),
-            Arc::clone(&clock),
-        )),
-        community: Arc::new(CommunityService::new(
-            Arc::new(SqlxCommunityRepository::new(db.clone())),
             residency,
-            accounts.clone(),
-            Arc::new(identity.key_groups()),
             Arc::clone(&clock),
         )),
+        community,
         notifications: Arc::new(NotificationService::new(
             Arc::new(SqlxNotificationRepository::new(db.clone())),
             Arc::clone(&clock),
@@ -153,6 +186,8 @@ pub fn wire(
         )),
         sessions: identity.sessions(duties.clone()),
         duties,
+        search: Arc::new(search),
+        assistant: Arc::new(AssistantService::new(model, tools)),
         newsroom: Newsroom::default(),
         db,
     }

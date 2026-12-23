@@ -41,6 +41,8 @@ pub struct MeResponse {
     pub role: Role,
     /// The households the caller lives in. Without one, a resident sees nothing of the community.
     pub households: Vec<HomeResponse>,
+    /// The caller may ask the assistant.
+    pub assistant: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]

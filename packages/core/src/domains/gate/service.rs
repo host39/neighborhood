@@ -301,10 +301,11 @@ impl GateService {
         &self,
         actor: &Actor,
         pending: bool,
+        query: Option<&str>,
         page: PaginationOptions,
     ) -> DomainResult<PaginatedResult<RequestView>> {
         let now = self.clock.now();
-        let filter = RequestFilter::new(self.scope(actor).await?, pending, now);
+        let filter = RequestFilter::new(self.scope(actor).await?, pending, query, now);
         let found = self.gate.requests(&filter, page).await?;
         Ok(PaginatedResult {
             items: self.views(actor, found.items).await?,

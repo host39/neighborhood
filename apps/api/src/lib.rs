@@ -7,15 +7,23 @@ pub mod config;
 pub mod helpers;
 pub mod routes;
 
+use std::time::Duration;
+
 use axum::Router;
-use axum::middleware::from_fn;
+use axum::middleware::{from_fn, from_fn_with_state};
 use neighborhood_middleware::{
-    CorsOptions, catch_panics, cors, deadline, method_not_allowed, not_found, request_id,
-    request_logger, security_headers,
+    CorsOptions, SlowRoute, catch_panics, cors, deadline, method_not_allowed, not_found,
+    request_id, request_logger, security_headers,
 };
 
 pub use crate::config::{AppConfig, AppState};
 use crate::helpers::auth::Identity;
+
+/// Several look-ups by a model that may run on a small machine.
+const ASSISTANT: SlowRoute = SlowRoute {
+    path: routes::assistant::PATH,
+    timeout: Duration::from_secs(120),
+};
 
 pub struct AppDependencies {
     pub config: AppConfig,
@@ -51,7 +59,7 @@ pub fn create_app(dependencies: AppDependencies) -> Router {
     router
         .method_not_allowed_fallback(method_not_allowed)
         .fallback(not_found)
-        .layer(from_fn(deadline))
+        .layer(from_fn_with_state(ASSISTANT, deadline))
         .layer(catch_panics())
         .layer(from_fn(request_logger))
         .layer(from_fn(request_id))

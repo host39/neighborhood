@@ -4,6 +4,8 @@
 // validates them.
 
 import type { AmenityResponse } from "@contracts/generated/AmenityResponse";
+import type { AnswerTableResponse } from "@contracts/generated/AnswerTableResponse";
+import type { AssistantAnswerResponse } from "@contracts/generated/AssistantAnswerResponse";
 import type { BillingSummaryResponse } from "@contracts/generated/BillingSummaryResponse";
 import type { BillingTerms } from "@contracts/generated/BillingTerms";
 import type { BillLineResponse } from "@contracts/generated/BillLineResponse";
@@ -22,6 +24,7 @@ import type { GateRules } from "@contracts/generated/GateRules";
 import type { GateSummaryResponse } from "@contracts/generated/GateSummaryResponse";
 import type { HealthResponse } from "@contracts/generated/HealthResponse";
 import type { HomeResponse } from "@contracts/generated/HomeResponse";
+import type { HomeResultResponse } from "@contracts/generated/HomeResultResponse";
 import type { HouseholdChoiceResponse } from "@contracts/generated/HouseholdChoiceResponse";
 import type { HouseholdDetailsResponse } from "@contracts/generated/HouseholdDetailsResponse";
 import type { HouseholdResponse } from "@contracts/generated/HouseholdResponse";
@@ -46,6 +49,7 @@ import type { Relation } from "@contracts/generated/Relation";
 import type { ReservationResponse } from "@contracts/generated/ReservationResponse";
 import type { Role } from "@contracts/generated/Role";
 import type { RootResponse } from "@contracts/generated/RootResponse";
+import type { SearchResponse } from "@contracts/generated/SearchResponse";
 import type { SlotResponse } from "@contracts/generated/SlotResponse";
 import type { TeamMemberResponse } from "@contracts/generated/TeamMemberResponse";
 import type { TicketCategory } from "@contracts/generated/TicketCategory";
@@ -64,7 +68,11 @@ import { z } from "zod";
 
 export type { AdmitPassRequest } from "@contracts/generated/AdmitPassRequest";
 export type { AmenityResponse } from "@contracts/generated/AmenityResponse";
+export type { AnswerTableResponse } from "@contracts/generated/AnswerTableResponse";
+export type { AskAssistantRequest } from "@contracts/generated/AskAssistantRequest";
 export type { AssignDutyRequest } from "@contracts/generated/AssignDutyRequest";
+export type { AssistantAnswerResponse } from "@contracts/generated/AssistantAnswerResponse";
+export type { AssistantMessage } from "@contracts/generated/AssistantMessage";
 export type { BillingSummaryResponse } from "@contracts/generated/BillingSummaryResponse";
 export type { BillingTerms } from "@contracts/generated/BillingTerms";
 export type { BillLineResponse } from "@contracts/generated/BillLineResponse";
@@ -94,6 +102,7 @@ export type { GateRules } from "@contracts/generated/GateRules";
 export type { GateSummaryResponse } from "@contracts/generated/GateSummaryResponse";
 export type { HealthResponse } from "@contracts/generated/HealthResponse";
 export type { HomeResponse } from "@contracts/generated/HomeResponse";
+export type { HomeResultResponse } from "@contracts/generated/HomeResultResponse";
 export type { HouseholdChoiceResponse } from "@contracts/generated/HouseholdChoiceResponse";
 export type { HouseholdDetailsResponse } from "@contracts/generated/HouseholdDetailsResponse";
 export type { HouseholdResponse } from "@contracts/generated/HouseholdResponse";
@@ -127,10 +136,12 @@ export type { ReserveSlotRequest } from "@contracts/generated/ReserveSlotRequest
 export type { Role } from "@contracts/generated/Role";
 export type { RootResponse } from "@contracts/generated/RootResponse";
 export type { SaveMemberRequest } from "@contracts/generated/SaveMemberRequest";
+export type { SearchResponse } from "@contracts/generated/SearchResponse";
 export type { SendMessageRequest } from "@contracts/generated/SendMessageRequest";
 export type { SetRateRequest } from "@contracts/generated/SetRateRequest";
 export type { SlotInput } from "@contracts/generated/SlotInput";
 export type { SlotResponse } from "@contracts/generated/SlotResponse";
+export type { Speaker } from "@contracts/generated/Speaker";
 export type { SubscribePushRequest } from "@contracts/generated/SubscribePushRequest";
 export type { TeamMemberResponse } from "@contracts/generated/TeamMemberResponse";
 export type { TicketCategory } from "@contracts/generated/TicketCategory";
@@ -303,6 +314,7 @@ export const meResponseSchema = z.object({
   userId: z.uuid(),
   role: roleSchema,
   households: z.array(homeResponseSchema),
+  assistant: z.boolean(),
 }) satisfies z.ZodType<MeResponse>;
 
 export const householdResponseSchema = z.object({
@@ -661,3 +673,30 @@ export const liveEventSchema = z.discriminatedUnion("type", [
 export const pushSettingsResponseSchema = z.object({
   publicKey: z.string().nullable(),
 }) satisfies z.ZodType<PushSettingsResponse>;
+
+export const homeResultResponseSchema = z.object({
+  id: z.uuid(),
+  label: z.string(),
+  area: z.number().int().nonnegative(),
+  residents: z.array(z.string()),
+  overdue: z.number().int().nonnegative(),
+}) satisfies z.ZodType<HomeResultResponse>;
+
+export const searchResponseSchema = z.object({
+  homes: z.array(homeResultResponseSchema),
+  neighbors: z.array(neighborResponseSchema),
+  tickets: z.array(ticketResponseSchema),
+  visitors: z.array(visitorRequestResponseSchema),
+  posts: z.array(postResponseSchema),
+  amenities: z.array(amenityResponseSchema),
+}) satisfies z.ZodType<SearchResponse>;
+
+export const answerTableResponseSchema = z.object({
+  columns: z.array(z.string()),
+  rows: z.array(z.array(z.string())),
+}) satisfies z.ZodType<AnswerTableResponse>;
+
+export const assistantAnswerResponseSchema = z.object({
+  text: z.string(),
+  tables: z.array(answerTableResponseSchema),
+}) satisfies z.ZodType<AssistantAnswerResponse>;
