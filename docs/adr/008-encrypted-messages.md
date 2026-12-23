@@ -52,6 +52,7 @@ A review in December 2026 looked at what a dishonest server can reach.
 | The server could make a browser forget the neighbors' accepted keys, by naming another account id or saying that there are none, and then hand out keys of its own | High | The browser goes by the typed username, and refuses to start a new list for an account that had one |
 | A browser that had not unlocked the messages took it for true that they were never set up | Medium | It remembers every account it saw with messages |
 | With a key kept in the browser, the server could go back to an earlier vault | Low | The browser refuses it |
+| The server could confirm a new recovery key and keep the vault that the earlier one opens | Low | The browser refuses that vault |
 | A key kept in the browser could stay after signing out, when the server said that the person has no home | Low | Signing out always removes it |
 
 ## Alternatives Considered
