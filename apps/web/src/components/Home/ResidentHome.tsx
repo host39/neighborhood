@@ -25,7 +25,7 @@ export const ResidentHome: FC = () => {
     fetchReservations(true, wanted, signal)
   );
   const bills = useGlance("bills", (wanted, signal) => fetchBills({}, wanted, signal));
-  const tickets = useGlance("tickets", (wanted, signal) => fetchTickets(undefined, wanted, signal));
+  const tickets = useGlance("tickets", (wanted, signal) => fetchTickets({}, wanted, signal));
   return (
     <Page>
       <PageHeader title="Home" detail={homes.map((home) => home.label).join(", ")} />

@@ -8,11 +8,15 @@ import { type Session, useSession } from "@web/session/context";
 import type { FC } from "react";
 import { useNavigate } from "react-router-dom";
 
-function place({ homes, isAdministrator, isGate }: Session): string {
+function place({ homes, isAdministrator, isOnCommittee, isMaintenance, isGate }: Session): string {
   if (isAdministrator) {
     return "Administrator";
   }
-  return isGate ? "Gate Staff" : homes.map((home) => home.label).join(", ");
+  if (isGate) {
+    return "Gate Staff";
+  }
+  const duty = isOnCommittee ? ["Committee"] : isMaintenance ? ["Maintenance"] : [];
+  return [...duty, ...homes.map((home) => home.label)].join(", ");
 }
 
 type AccountMenuProps = {

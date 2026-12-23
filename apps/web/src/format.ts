@@ -78,6 +78,9 @@ export function formatDay(at: string | Date, now = new Date()): string {
 
 export const formatMoment = (at: string | Date) => `${formatDay(at)}, ${formatTime(at)}`;
 
+/** A day without a time, such as `2026-12-21`, which is the same day everywhere. */
+export const formatDate = (date: string, now?: Date) => formatDay(`${date}T00:00`, now);
+
 /** A span within a day names the day once. */
 export function formatSpan(from: string, until: string): string {
   const isOneDay = new Date(from).toDateString() === new Date(until).toDateString();
@@ -100,6 +103,12 @@ function digits(currency: string): number {
 export function formatMoney(amount: number, currency: string): string {
   const value = amount / 10 ** digits(currency);
   return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value);
+}
+
+/** `amount` as a person would type it, without the currency. */
+export function moneyInput(amount: number, currency: string): string {
+  const places = digits(currency);
+  return (amount / 10 ** places).toFixed(amount % 10 ** places === 0 ? 0 : places);
 }
 
 /** What a person typed, in the smallest unit of `currency`. `undefined` when it is no price. */

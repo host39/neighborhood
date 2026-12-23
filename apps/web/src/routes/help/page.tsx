@@ -1,4 +1,4 @@
-import type { TicketStatus } from "@neighborhood/contracts";
+import type { TicketCategory, TicketStatus } from "@neighborhood/contracts";
 import { fetchTickets } from "@web/api/routes/tickets";
 import Button from "@web/components/Button/Button";
 import { Select } from "@web/components/Form/Select";
@@ -7,7 +7,7 @@ import { PageHeader } from "@web/components/Layout/PageHeader";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { SplitPage } from "@web/components/Layout/SplitPage";
 import { ListView } from "@web/components/Lists/ListView";
-import { STATUSES } from "@web/components/Tickets/status";
+import { CATEGORY_OPTIONS, STATUSES } from "@web/components/Tickets/status";
 import { TicketDetails } from "@web/components/Tickets/TicketDetails";
 import { TicketDialog } from "@web/components/Tickets/TicketDialog";
 import { TicketRow } from "@web/components/Tickets/TicketRow";
@@ -18,8 +18,11 @@ import { useSession } from "@web/session/context";
 import { type FC, useState } from "react";
 import { useParams } from "react-router-dom";
 
-const FILTERS = [
+type Status = TicketStatus | "unresolved" | "";
+
+const FILTERS: { value: Status; label: string }[] = [
   { value: "", label: "All" },
+  { value: "unresolved", label: "Not Resolved" },
   ...(Object.keys(STATUSES) as TicketStatus[]).map((value) => ({
     value,
     label: STATUSES[value].label,
@@ -28,12 +31,18 @@ const FILTERS = [
 
 const HelpPage: FC = () => {
   const { id } = useParams();
-  const { isResident } = useSession();
-  const [status, setStatus] = useState("");
+  const { isResident, isOnCommittee, isMaintenance } = useSession();
+  const [status, setStatus] = useState<Status>(isOnCommittee || isMaintenance ? "unresolved" : "");
+  const [category, setCategory] = useState<TicketCategory | "">("");
   const [isOpening, setIsOpening] = useState(false);
   const tickets = useList(
-    `tickets ${status}`,
-    (wanted, signal) => fetchTickets((status || undefined) as TicketStatus, wanted, signal),
+    `tickets ${status} ${category}`,
+    (wanted, signal) =>
+      fetchTickets(
+        { status: status || undefined, category: category || undefined },
+        wanted,
+        signal
+      ),
     useLive("tickets")
   );
   return (
@@ -50,12 +59,18 @@ const HelpPage: FC = () => {
           )
         }
       />
-      <div className="mb-2 max-w-48">
+      <div className="mb-2 grid max-w-md grid-cols-2 gap-3">
         <Select
-          label="State"
+          label="Status"
           options={FILTERS}
           value={status}
-          onChange={(event) => setStatus(event.target.value)}
+          onChange={(event) => setStatus(event.target.value as Status)}
+        />
+        <Select
+          label="Category"
+          options={[{ value: "", label: "Any" }, ...CATEGORY_OPTIONS]}
+          value={category}
+          onChange={(event) => setCategory(event.target.value as TicketCategory | "")}
         />
       </div>
       <ListView list={tickets} empty="No Tickets">

@@ -23,12 +23,12 @@ const ALL = Number.MAX_SAFE_INTEGER;
 
 const AmenitiesPage: FC = () => {
   const { id } = useParams();
-  const { isAdministrator } = useSession();
+  const { isOnCommittee } = useSession();
   const [isAdding, setIsAdding] = useState(false);
   const live = useLive("reservations");
   const amenities = useList(
     "amenities",
-    (_, signal) => fetchAmenities(isAdministrator, ALL, signal),
+    (_, signal) => fetchAmenities(isOnCommittee, ALL, signal),
     live
   );
   const reservations = useList(
@@ -47,7 +47,7 @@ const AmenitiesPage: FC = () => {
       <PageHeader
         title="Amenities"
         actions={
-          isAdministrator && (
+          isOnCommittee && (
             <Button onClick={() => setIsAdding(true)}>
               <LineIcon name="plus" className="size-4" />
               Add Amenity
@@ -67,7 +67,7 @@ const AmenitiesPage: FC = () => {
         )}
       </ListView>
       <h2 className="section-heading mt-8 border-b border-line pb-2">
-        {isAdministrator ? "Coming Bookings" : "My Bookings"}
+        {isOnCommittee ? "Coming Bookings" : "My Bookings"}
       </h2>
       <ListView list={reservations} empty="Nothing Booked">
         {(reservation) => <ReservationRow key={reservation.id} reservation={reservation} />}

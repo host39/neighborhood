@@ -1,4 +1,5 @@
 import { fetchRequests, fetchVisits } from "@web/api/routes/gate";
+import { ButtonLink } from "@web/components/Button/ButtonLink";
 import { RequestRow } from "@web/components/Gate/RequestRow";
 import { VisitorForm } from "@web/components/Gate/VisitorForm";
 import { VisitRow } from "@web/components/Gate/VisitRow";
@@ -11,7 +12,6 @@ import { useMinutes } from "@web/hooks/useMinutes";
 import { useLive } from "@web/live/events";
 import path from "@web/routes/path";
 import type { FC } from "react";
-import { Link } from "react-router-dom";
 
 const RECENT = 12;
 
@@ -28,14 +28,7 @@ export const GateDesk: FC = () => {
     <Page>
       <PageHeader
         title="Gate Desk"
-        actions={
-          <Link
-            to={path.checkPass}
-            className="inline-flex h-11 items-center rounded-md border border-line px-3.5 font-medium hover:border-muted sm:h-8 sm:text-[13px]"
-          >
-            Check a Pass
-          </Link>
-        }
+        actions={<ButtonLink to={path.checkPass}>Check a Pass</ButtonLink>}
       />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <VisitorForm />

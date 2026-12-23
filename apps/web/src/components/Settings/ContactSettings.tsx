@@ -15,7 +15,7 @@ import { useSession } from "@web/session/context";
 import { type FC, useState } from "react";
 
 const Loaded: FC<{ initial: ContactSettingsResponse }> = ({ initial }) => {
-  const { isAdministrator, isResident } = useSession();
+  const { isOnCommittee, isResident } = useSession();
   const [settings, setSettings] = useState(initial);
   const [phone, setPhone] = useState(initial.phone ?? "");
   const { isRunning, error, run } = useAction();
@@ -74,7 +74,7 @@ const Loaded: FC<{ initial: ContactSettingsResponse }> = ({ initial }) => {
           disabled={isRunning}
           onChange={(announcements) => change({ announcements })}
         />
-        {isAdministrator && (
+        {isOnCommittee && (
           <Switch
             label="New Tickets"
             isOn={settings.tickets}

@@ -1,11 +1,12 @@
-import type { EnrollmentResponse, UserResponse, UserRole } from "@rsauth/contracts";
+import type { Role } from "@neighborhood/contracts";
+import type { EnrollmentResponse, UserResponse } from "@rsauth/contracts";
 import {
   approvePerson,
   rejectPerson,
   renewEnrollment,
   updatePerson,
 } from "@web/api/routes/accounts";
-import { ROLES, roleLabel } from "@web/components/Accounts/roles";
+import { accountRole, changeRole, ROLES, roleLabel } from "@web/components/Accounts/roles";
 import Button from "@web/components/Button/Button";
 import { Select } from "@web/components/Form/Select";
 import { LineIcon } from "@web/components/Icon/LineIcon";
@@ -20,6 +21,7 @@ import { type FC, useState } from "react";
 
 type AccountRowProps = {
   person: UserResponse;
+  role: Role;
   /** People cannot take their own role or access away. */
   isSelf: boolean;
   onChanged: () => void;
@@ -28,9 +30,15 @@ type AccountRowProps = {
 
 type Dialog = "role" | "disable" | "reject" | "password";
 
-export const AccountRow: FC<AccountRowProps> = ({ person, isSelf, onChanged, onLink }) => {
+export const AccountRow: FC<AccountRowProps> = ({
+  person,
+  role: current,
+  isSelf,
+  onChanged,
+  onLink,
+}) => {
   const [dialog, setDialog] = useState<Dialog>();
-  const [role, setRole] = useState<UserRole>(person.role);
+  const [role, setRole] = useState(current);
   const { isRunning, error, run } = useAction();
   const { id, displayName, username, disabled, pending } = person;
   const close = () => setDialog(undefined);
@@ -44,7 +52,7 @@ export const AccountRow: FC<AccountRowProps> = ({ person, isSelf, onChanged, onL
       <Row
         start={<Avatar name={displayName} />}
         title={displayName}
-        detail={error ?? `${username}, ${roleLabel(person.role)}`}
+        detail={error ?? `${username}, ${roleLabel(current)}`}
         end={
           <>
             {pending && (
@@ -92,17 +100,19 @@ export const AccountRow: FC<AccountRowProps> = ({ person, isSelf, onChanged, onL
         <FormDialog
           title={`Role of ${displayName}`}
           action="Save"
-          isReady={role !== person.role}
-          onSubmit={changing(() => updatePerson(id, { role }))}
+          isReady={role !== current}
+          onSubmit={changing(() => changeRole(id, current, role))}
           onClose={close}
         >
           <Select
             label="Role"
             options={ROLES}
             value={role}
-            onChange={(event) => setRole(event.target.value as UserRole)}
+            onChange={(event) => setRole(event.target.value as Role)}
           />
-          <p className="text-muted">This signs them out everywhere.</p>
+          {accountRole(role) !== accountRole(current) && (
+            <p className="text-muted">This signs them out everywhere.</p>
+          )}
         </FormDialog>
       )}
       {dialog === "password" && (

@@ -9,7 +9,8 @@ import { currentMonth, parseMoney } from "@web/format";
 import { touch } from "@web/live/events";
 import { type FC, useState } from "react";
 
-const CURRENCY = "INR";
+/** Until the first rate says otherwise. */
+export const CURRENCY = "INR";
 
 export const RateDialog: FC<{ latest?: RateResponse; onClose: () => void }> = ({
   latest,

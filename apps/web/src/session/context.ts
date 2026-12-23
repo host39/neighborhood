@@ -6,6 +6,10 @@ export type Session = {
   user: UserResponse;
   homes: HomeResponse[];
   isAdministrator: boolean;
+  /** Runs the community: administrators and committee members. */
+  isOnCommittee: boolean;
+  /** Works on the tickets it is given. */
+  isMaintenance: boolean;
   /** Works at the gate and lives nowhere here. */
   isGate: boolean;
   /** Lives here, which administrators can too. */

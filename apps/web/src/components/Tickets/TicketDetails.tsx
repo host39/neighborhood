@@ -1,5 +1,6 @@
 import type {
   TicketDetailsResponse,
+  TicketResponse,
   TicketStatus,
   TicketUpdateResponse,
 } from "@neighborhood/contracts";
@@ -11,46 +12,74 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Pill } from "@web/components/Lists/Pill";
 import { RemoteView } from "@web/components/Lists/RemoteView";
 import { Notice } from "@web/components/Notice/Notice";
-import { STATUSES } from "@web/components/Tickets/status";
+import { Assignment } from "@web/components/Tickets/Assignment";
+import { CATEGORIES, isFinished, STATUSES } from "@web/components/Tickets/status";
 import { formatMoment } from "@web/format";
 import { useAction } from "@web/hooks/useAction";
 import { useRemote } from "@web/hooks/useRemote";
 import { touch, useLive } from "@web/live/events";
-import { useSession } from "@web/session/context";
+import { type Session, useSession } from "@web/session/context";
 import { type FC, useState } from "react";
 
-const OPTIONS = (Object.keys(STATUSES) as TicketStatus[]).map((value) => ({
-  value,
-  label: STATUSES[value].label,
-}));
+/** The committee chooses any state. Whoever has the ticket leaves closing it to them. */
+const statusOptions = (isOnCommittee: boolean) =>
+  (Object.keys(STATUSES) as TicketStatus[])
+    .filter((value) => isOnCommittee || value !== "closed")
+    .map((value) => ({ value, label: STATUSES[value].label }));
+
+function worksOn(ticket: TicketResponse, { isOnCommittee, isMaintenance, user }: Session): boolean {
+  return isOnCommittee || (isMaintenance && ticket.assigneeId === user.id);
+}
+
+/** What an update did, a line for each change. */
+function changes(update: TicketUpdateResponse): string[] {
+  const lines: string[] = [];
+  if (update.status) {
+    lines.push(STATUSES[update.status].label);
+  }
+  if (update.urgent !== null) {
+    lines.push(update.urgent ? "Marked as Urgent" : "No Longer Urgent");
+  }
+  if (update.reassigned) {
+    const somebody = update.assigneeName ?? "Somebody";
+    lines.push(update.assigneeId ? `Assigned to ${somebody}` : "Assigned to Nobody");
+  }
+  return lines;
+}
 
 const Update: FC<{ update: TicketUpdateResponse; isMine: boolean }> = ({ update, isMine }) => {
-  const author = isMine ? "You" : update.administrator ? "Administrator" : "Resident";
+  const author = isMine ? "You" : (update.authorName ?? "Former Neighbor");
   return (
     <li className="border-l-2 border-line pl-3">
       <p className="text-xs text-muted">
-        {author}, {formatMoment(update.createdAt)}
+        {author}
+        {update.helpDesk && !isMine && ", Help Desk"}, {formatMoment(update.createdAt)}
       </p>
-      {update.status && <p className="font-medium">{STATUSES[update.status].label}</p>}
+      {changes(update).map((line) => (
+        <p key={line} className="font-medium">
+          {line}
+        </p>
+      ))}
       {update.body && <p className="break-words whitespace-pre-wrap">{update.body}</p>}
     </li>
   );
 };
 
-/** Administrators choose any state. The author closes the ticket, or opens it again. */
+/** The help desk chooses a state. The author closes the ticket, or opens it again. */
 const Reply: FC<{ details: TicketDetailsResponse }> = ({ details: { ticket } }) => {
-  const { isAdministrator } = useSession();
+  const session = useSession();
+  const isWorker = worksOn(ticket, session);
+  const isDone = isFinished(ticket.status);
   const [body, setBody] = useState("");
   const [status, setStatus] = useState(ticket.status);
   const { isRunning, error, run } = useAction();
-  const isFinished = ticket.status === "resolved" || ticket.status === "closed";
 
   const send = async (next?: TicketStatus) => {
     const written = body.trim();
-    const isDone = await run(() =>
+    const isSent = await run(() =>
       updateTicket(ticket.id, { body: written || undefined, status: next })
     );
-    if (isDone) {
+    if (isSent) {
       setBody("");
     }
     touch("tickets");
@@ -61,7 +90,7 @@ const Reply: FC<{ details: TicketDetailsResponse }> = ({ details: { ticket } }) 
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        send(isAdministrator && status !== ticket.status ? status : undefined);
+        send(status === ticket.status ? undefined : status);
       }}
     >
       <TextArea
@@ -70,29 +99,31 @@ const Reply: FC<{ details: TicketDetailsResponse }> = ({ details: { ticket } }) 
         value={body}
         onChange={(event) => setBody(event.target.value)}
       />
-      {isAdministrator && (
+      {isWorker && (
         <Select
-          label="State"
-          options={OPTIONS}
+          label="Status"
+          options={statusOptions(session.isOnCommittee)}
           value={status}
           onChange={(event) => setStatus(event.target.value as TicketStatus)}
         />
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          disabled={isRunning || (!body.trim() && (!isAdministrator || status === ticket.status))}
-        >
+        <Button type="submit" disabled={isRunning || (!body.trim() && status === ticket.status)}>
           Send
         </Button>
-        {!isAdministrator && (
+        {isWorker && !isDone && (
+          <Button variant="secondary" disabled={isRunning} onClick={() => send("resolved")}>
+            Mark Resolved
+          </Button>
+        )}
+        {!isWorker && (
           <Button
             variant="secondary"
             disabled={isRunning}
-            onClick={() => send(isFinished ? "open" : "closed")}
+            onClick={() => send(isDone ? "open" : "closed")}
           >
-            {isFinished ? "Open Again" : "Close Ticket"}
+            {isDone ? "Open Again" : "Close Ticket"}
           </Button>
         )}
       </div>
@@ -101,7 +132,7 @@ const Reply: FC<{ details: TicketDetailsResponse }> = ({ details: { ticket } }) 
 };
 
 export const TicketDetails: FC<{ id: string }> = ({ id }) => {
-  const { user } = useSession();
+  const { user, isOnCommittee } = useSession();
   const remote = useRemote(id, () => fetchTicket(id), useLive("tickets"));
   return (
     <RemoteView remote={remote}>
@@ -112,11 +143,19 @@ export const TicketDetails: FC<{ id: string }> = ({ id }) => {
             <PageTitle page="Ticket" />
             <div>
               <h2 className="text-xl font-semibold break-words">{ticket.title}</h2>
-              <p className="mt-1 flex items-center gap-2 text-xs text-muted">
+              <p className="mt-1 text-xs text-muted">
+                {CATEGORIES[ticket.category]}, raised by {ticket.authorName ?? "a former neighbor"}{" "}
+                in {ticket.householdLabel}, {formatMoment(ticket.createdAt)}
+              </p>
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
                 <Pill tone={STATUSES[ticket.status].tone}>{STATUSES[ticket.status].label}</Pill>
-                {ticket.householdLabel}, {formatMoment(ticket.createdAt)}
+                {ticket.urgent && !isFinished(ticket.status) && <Pill tone="bad">Urgent</Pill>}
+                {ticket.assigneeId && !isOnCommittee && (
+                  <span>{ticket.assigneeName ?? "Somebody"} takes care of it</span>
+                )}
               </p>
             </div>
+            {isOnCommittee && <Assignment ticket={ticket} />}
             <p className="card break-words whitespace-pre-wrap">{ticket.body}</p>
             {updates.length > 0 && (
               <ol className="flex flex-col gap-4">

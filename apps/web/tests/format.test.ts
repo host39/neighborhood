@@ -2,10 +2,12 @@ import type { PassResponse } from "@neighborhood/contracts";
 import { describe, expect, test } from "@rstest/core";
 import {
   formatCode,
+  formatDate,
   formatDay,
   formatMoney,
   formatWeekly,
   initials,
+  moneyInput,
   parseMoney,
   passState,
 } from "@web/format";
@@ -34,6 +36,12 @@ describe("money", () => {
     expect(parseMoney("3,5", "EUR")).toBe(350);
     expect(parseMoney("1.10", "USD")).toBe(110);
     expect(parseMoney("500", "JPY")).toBe(500);
+  });
+
+  test("writes back what people typed", () => {
+    expect(moneyInput(350, "INR")).toBe("3.50");
+    expect(moneyInput(20_000, "INR")).toBe("200");
+    expect(moneyInput(500, "JPY")).toBe("500");
   });
 
   test("refuses what is no price", () => {
@@ -75,4 +83,9 @@ test("writes codes, hours and initials", () => {
   );
   expect(initials("Priya Anne Shah")).toBe("PS");
   expect(initials("Priya")).toBe("P");
+});
+
+test("keeps a day without a time on that day", () => {
+  expect(formatDate("2026-12-22", NOW)).toBe("Today");
+  expect(formatDate("2026-12-23", NOW)).toBe("Tomorrow");
 });

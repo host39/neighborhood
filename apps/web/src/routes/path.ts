@@ -9,6 +9,7 @@ const path = {
   household: "/households/:id",
   accounts: "/accounts",
   bills: "/bills",
+  billingSettings: "/bills/settings",
   bill: "/bills/:id",
   amenities: "/amenities",
   amenity: "/amenities/:id",
