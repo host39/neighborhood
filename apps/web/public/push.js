@@ -1,5 +1,6 @@
-// The service worker that shows a notification while the app is closed. The push says that
-// somebody is at the gate and nothing about the visitor (docs/adr/007-live-news-and-push.md).
+// The part of the service worker (`pwa/worker.js`) that shows a notification while the app is
+// closed. The push says that somebody is at the gate and nothing about the visitor
+// (docs/adr/007-live-news-and-push.md).
 
 self.addEventListener("push", (event) => {
   event.waitUntil(

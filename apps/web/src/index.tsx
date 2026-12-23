@@ -1,3 +1,5 @@
+import { UpdateNotice } from "@web/components/UpdateNotice/UpdateNotice";
+import { startPwa } from "@web/pwa/release";
 import "@web/assets/styles/main.css";
 import { ErrorBoundary } from "@web/components/Error/ErrorBoundary";
 import { SessionGate } from "@web/components/Session/SessionGate";
@@ -19,7 +21,10 @@ if (container) {
             <AppRouter />
           </SessionGate>
         </ErrorBoundary>
+        <UpdateNotice />
       </BrowserRouter>
     </React.StrictMode>
   );
 }
+
+startPwa();
