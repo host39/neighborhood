@@ -16,7 +16,7 @@ import { useAction } from "@web/hooks/useAction";
 import { touch } from "@web/live/events";
 import { type FC, useRef, useState } from "react";
 
-type Result = PassCheckResponse & { isIn: boolean };
+type Result = PassCheckResponse & { code: string; isIn: boolean };
 
 const ResultCard: FC<{ result: Result }> = ({
   result: { pass, allowed, refusal, warning, isIn },
@@ -53,7 +53,9 @@ const ResultCard: FC<{ result: Result }> = ({
 
 const CheckPage: FC = () => {
   const [code, setCode] = useState("");
-  const [result, setResult] = useState<Result>();
+  const [latest, setLatest] = useState<Result>();
+  // An answer that comes after somebody typed another code is about another visitor.
+  const result = latest?.code === code ? latest : undefined;
   const [isScanning, setIsScanning] = useState(false);
   const gate = useGate();
   const input = useRef<HTMLDivElement>(null);
@@ -61,12 +63,12 @@ const CheckPage: FC = () => {
 
   const startOver = () => {
     setCode("");
-    setResult(undefined);
+    setLatest(undefined);
     input.current?.querySelector("input")?.focus();
   };
 
   const check = (typed: string) =>
-    run(async () => setResult({ ...(await checkPass(typed)), isIn: false }));
+    run(async () => setLatest({ ...(await checkPass(typed)), code: typed, isIn: false }));
 
   return (
     <Page>
@@ -91,7 +93,7 @@ const CheckPage: FC = () => {
               value={code}
               onChange={(event) => {
                 setCode(event.target.value.toUpperCase());
-                setResult(undefined);
+                setLatest(undefined);
               }}
             />
           </div>
@@ -121,7 +123,7 @@ const CheckPage: FC = () => {
                   onClick={() =>
                     run(async () => {
                       const answer = await admitPass({ code, gateId: gate.gateId });
-                      setResult({ ...answer, isIn: answer.allowed });
+                      setLatest({ ...answer, code, isIn: answer.allowed });
                       touch("visitors");
                     })
                   }
