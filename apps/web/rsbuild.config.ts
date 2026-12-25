@@ -1,9 +1,9 @@
 import path from "node:path";
-import { defineConfig } from "@rsbuild/core";
+import { defineConfig, type RsbuildConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { pluginPwa } from "#pwa";
 
-export default defineConfig({
+const config: RsbuildConfig = {
   plugins: [pluginReact(), pluginPwa({ serverPaths: ["/api", "/health", "/.well-known"] })],
   html: {
     title: "Neighborhood",
@@ -37,4 +37,11 @@ export default defineConfig({
       "@contracts": path.join(import.meta.dirname, "../../packages/contracts/ts"),
     },
   },
+};
+
+export default defineConfig(({ command }) => {
+  if (command === "build" && !process.env.PUBLIC_API_URL?.trim()) {
+    throw new Error("PUBLIC_API_URL is required for a production web build.");
+  }
+  return config;
 });

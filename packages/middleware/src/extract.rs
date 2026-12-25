@@ -1,6 +1,7 @@
 //! Request extractors that fail with the shared error body instead of axum's plain text.
 
 use axum::body::Bytes;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
@@ -24,7 +25,15 @@ where
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         match axum::Json::<T>::from_request(request, state).await {
             Ok(axum::Json(value)) => Ok(Self(value)),
-            Err(rejection) => Err(reject(rejection.status(), rejection.body_text())),
+            Err(rejection) => {
+                // Serde diagnostics can include request values and user-supplied map keys.
+                let message = match rejection {
+                    JsonRejection::JsonDataError(_) => "JSON fields are missing or invalid.",
+                    JsonRejection::JsonSyntaxError(_) => "Request body contains malformed JSON.",
+                    _ => "Could not read the JSON request body.",
+                };
+                Err(reject(rejection.status(), message))
+            }
         }
     }
 }
@@ -40,7 +49,10 @@ impl<S: Send + Sync> FromRequest<S> for RawBody {
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         match Bytes::from_request(request, state).await {
             Ok(bytes) => Ok(Self(bytes)),
-            Err(rejection) => Err(reject(rejection.status(), rejection.body_text())),
+            Err(rejection) => Err(reject(
+                rejection.status(),
+                "Could not read the request body.",
+            )),
         }
     }
 }
@@ -92,7 +104,7 @@ where
     }
 }
 
-fn reject(status: StatusCode, reason: String) -> HttpError {
+fn reject(status: StatusCode, reason: &str) -> HttpError {
     match status {
         StatusCode::PAYLOAD_TOO_LARGE => HttpError::status(
             StatusCode::PAYLOAD_TOO_LARGE,

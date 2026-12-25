@@ -140,7 +140,16 @@ jobs:
       - name: Run web tests
         run: pnpm test
 
+      - name: Require an API URL for web builds
+        run: |
+          if env -u PUBLIC_API_URL pnpm --filter @neighborhood/web build --no-env > "$RUNNER_TEMP/web-build.log" 2>&1; then
+            exit 1
+          fi
+          grep -F 'PUBLIC_API_URL is required for a production web build.' "$RUNNER_TEMP/web-build.log"
+
       - name: Build web
+        env:
+          PUBLIC_API_URL: https://api.example.com
         run: pnpm --filter @neighborhood/web build
 
   # Everything else that needs Rust, and Postgres.
