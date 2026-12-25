@@ -49,9 +49,19 @@ To use an API account without schema privileges, run a one-off command with sepa
 docker run --rm --read-only --env-file /etc/neighborhood/migrate.env neighborhood-api migrate
 ```
 
-This invokes `/server migrate` and exits. Supply the same database and environment settings as the API with a user allowed to apply SQL. Only set `DB_READONLY_USER` and `DB_READONLY_PASSWORD` on this command if you also want to manage the readonly role.
+This invokes `/server migrate` and exits. Supply the same database and environment settings as the API with a user allowed to apply SQL. Supply `DB_READONLY_PASSWORD` on this command to manage the database's read-only role.
 
 Set `AUTO_MIGRATE=false` in the API environment and grant the runtime user `SELECT` on `_sqlx_migrations` alongside its application permissions. This mode requires an exact match between successful migration records and the embedded versions and checksums. The manual command also applies rsauth's `auth` schema, which the server checks in the same way; grant the runtime user its permissions on that schema too. Missing history, a mismatch or a database failure stops startup before the server listens.
+
+### Reporting access
+
+PostgreSQL roles are shared by the cluster. Neighborhood creates `<DB_NAME>_readonly` by default, or the name in `DB_READONLY_USER`. Switch reporting clients to the new login when migrating. The grant removes the legacy `readonly` role's explicit `CONNECT` permission on this database. Have the cluster operator review its remaining grants before retiring the legacy role.
+
+The optional reporting grant removes `PUBLIC` connect access to the target database. Grant `CONNECT` explicitly to any separate API, monitoring, or operator roles that need it before enabling reporting. The migration role keeps access.
+
+On the other connectable databases in the cluster, including `postgres` and `template1` when applicable, the operator must remove `PUBLIC` connect access and preserve access for the intended roles. PostgreSQL gives `PUBLIC` access to newly created databases by default, so repeat that setup when provisioning a database. The manual grant fails if the reporting role can connect to any other database or already has direct grants there. A failed grant leaves the password and grants as they were.
+
+Run the isolated reporting check with `bash scripts/test-readonly.sh target/debug/server` after building the server.
 
 ## Health Checks
 
