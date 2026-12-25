@@ -104,4 +104,4 @@ Public routes (no token required): `/`, `/health`, `/health/ready`, and rsauth's
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `PUBLIC_API_URL` | No | `http://localhost:3000` | Base URL for API requests from the browser (inlined at build time). The server's `AUTH_PUBLIC_URL` has to name the same address |
+| `PUBLIC_API_URL` | For production builds | `http://localhost:3000` in development | Base URL for API requests from the browser (inlined at build time). The server's `AUTH_PUBLIC_URL` has to name the same address |
