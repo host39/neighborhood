@@ -86,6 +86,6 @@ README header:
 - Body and interface: Inter, 400 and 500.
 - The wordmark is outlined, so it needs no font installed.
 
-## Trademark
+## Branding Permissions
 
-The Neighborhood™ name and logo are trademarks of this project. The repository's license does not cover them or the image files in this folder, and nobody may use them for another project. See [TRADEMARKS.md](../../TRADEMARKS.md).
+See [BRANDING.md](../../BRANDING.md) for logo and icon reuse, including in forks.
