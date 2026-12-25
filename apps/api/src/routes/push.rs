@@ -15,7 +15,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::config::AppState;
-use crate::helpers::auth::Caller;
+use crate::helpers::auth::{Caller, SessionId};
 use crate::routes::convert::{Details, details};
 use crate::routes::input::Failures;
 
@@ -48,9 +48,9 @@ pub async fn settings(
     })
 }
 
-/// Tells this device about visitors from now on. Call it whenever the app opens: a device that is
-/// not registered again for 90 days is forgotten. A person can have ten devices; one more replaces
-/// the oldest.
+/// Tells this device about visitors until the session ends. Call it whenever the app opens, so that
+/// it is known under the session the person has now. A person can have ten devices; one more
+/// replaces the oldest.
 #[utoipa::path(
     put,
     path = "/push",
@@ -63,18 +63,19 @@ pub async fn settings(
 pub async fn subscribe(
     State(state): State<AppState>,
     Caller(caller): Caller,
+    SessionId(session_id): SessionId,
     JsonBody(body): JsonBody<SubscribePushRequest>,
 ) -> Result<StatusCode, HttpError> {
     let public_key = decode("publicKey", &body.public_key)?;
     let secret = decode("secret", &body.secret)?;
     state
         .push
-        .subscribe(&caller, &body.endpoint, &public_key, &secret)
+        .subscribe(&caller, session_id, &body.endpoint, &public_key, &secret)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Call it before signing out, and without an endpoint after losing a device.
+/// Without an endpoint, none of the caller's devices is told any more.
 #[utoipa::path(
     post,
     path = "/push/unsubscribe",
@@ -209,10 +210,9 @@ mod tests {
         register_device(&c, &c.ravi, "ravi-phone").await;
         c.post(&c.asha, "/api/push/unsubscribe", json!({})).await;
         assert_eq!(devices(&db).await, 1);
-        c.clock.advance(90 * 24 * 60);
-        assert_eq!(c.state.push.purge().await.expect("purged"), 0);
-        c.clock.advance(1);
-        assert_eq!(c.state.push.purge().await.expect("purged"), 1);
+        let signed_out = c.post(&c.ravi, "/api/auth/logout", json!({})).await;
+        assert_eq!(signed_out.status, StatusCode::NO_CONTENT);
+        assert_eq!(devices(&db).await, 0);
     }
 
     #[sqlx::test(migrations = false)]

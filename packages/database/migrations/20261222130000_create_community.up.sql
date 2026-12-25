@@ -322,14 +322,15 @@ CREATE INDEX notifications_user_id_idx ON notifications (user_id, id);
 CREATE INDEX notifications_subject_id_idx ON notifications (subject_id);
 CREATE INDEX notifications_created_at_idx ON notifications (created_at);
 
--- Devices that are told while the app is closed (Web Push).
+-- Devices that are told while the app is closed (Web Push), until their session ends.
 CREATE TABLE push_subscriptions (
   registered_at timestamptz NOT NULL,
   id            uuid        PRIMARY KEY,
   user_id       uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
+  session_id    uuid        NOT NULL REFERENCES auth.sessions (id) ON DELETE CASCADE,
   endpoint      text        NOT NULL UNIQUE,
   public_key    bytea       NOT NULL CHECK (octet_length(public_key) = 65),
   secret        bytea       NOT NULL CHECK (octet_length(secret) = 16)
 );
 CREATE INDEX push_subscriptions_user_id_idx ON push_subscriptions (user_id, registered_at);
-CREATE INDEX push_subscriptions_registered_at_idx ON push_subscriptions (registered_at);
+CREATE INDEX push_subscriptions_session_id_idx ON push_subscriptions (session_id);

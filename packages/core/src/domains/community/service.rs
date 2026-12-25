@@ -147,7 +147,7 @@ impl CommunityService {
     }
 
     /// Refused, and not kept, when either side blocked the other or turned messages off, and
-    /// when it is not sealed under the current key of a group they are both in.
+    /// when it is not sealed under the current key of a group for the two.
     pub async fn send(
         &self,
         actor: &Actor,
@@ -191,8 +191,8 @@ impl CommunityService {
                 "MESSAGES_REFUSED",
             ));
         }
-        let people = [actor.user_id, user_id];
-        let key = self.keys.key(message.content.group_id, people).await?;
+        let group_id = message.content.group_id;
+        let key = self.keys.key(group_id, actor.user_id, user_id).await?;
         if key.as_ref() != Some(&message.content.kid) {
             return Err(DomainError::business_rule(
                 "The encryption key of this conversation changed. Open it again and resend.",

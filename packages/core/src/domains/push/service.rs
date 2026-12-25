@@ -14,9 +14,6 @@ use crate::shared::actor::Actor;
 use crate::shared::errors::{DomainError, DomainResult};
 
 const DEVICES_MAX: u32 = 10;
-/// Clients register again when they open. A device that did not for this long is forgotten; no
-/// session lasts longer either.
-const KEPT_HOURS: i64 = 90 * 24;
 
 pub struct PushService {
     devices: Arc<dyn PushRepository>,
@@ -49,6 +46,7 @@ impl PushService {
     pub async fn subscribe(
         &self,
         actor: &Actor,
+        session_id: Uuid,
         endpoint: &str,
         public_key: &[u8],
         secret: &[u8],
@@ -57,7 +55,8 @@ impl PushService {
             DomainError::business_rule("Push is not set up on this server.", "PUSH_OFF")
         })?;
         let now = self.clock.now();
-        let device = PushSubscription::new(actor.user_id, endpoint, public_key, secret, now)?;
+        let user_id = actor.user_id;
+        let device = PushSubscription::new(user_id, session_id, endpoint, public_key, secret, now)?;
         if !sender.accepts(endpoint) {
             return Err(
                 DomainError::validation("This server does not send to this push service.")
@@ -116,12 +115,5 @@ impl PushService {
             self.devices.remove(alert.subscription.id).await?;
         }
         Ok(delivery)
-    }
-
-    /// Deletes devices nobody registered again for 90 days.
-    pub async fn purge(&self) -> DomainResult<u64> {
-        self.devices
-            .purge(self.clock.now() - KEPT_HOURS.hours())
-            .await
     }
 }

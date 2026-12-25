@@ -74,14 +74,16 @@ The manual commands and `seed` use the database connection settings above. Only 
 
 ## Authentication
 
-Sign-in is [rsauth](https://github.com/atb00ker/rsauth) with passwords (OPAQUE: the server never sees a password). It reads these variables; its [reference](https://github.com/atb00ker/rsauth/blob/main/docs/reference.md) lists the rest.
+Sign-in is [rsauth](https://github.com/atb00ker/rsauth) with passwords (OPAQUE: the server never sees a password). It reads these variables; its [reference](https://github.com/atb00ker/rsauth/blob/main/docs/reference.md) lists the rest. A variable that starts with `AUTH_` and has no effect, such as one of a sign-in method that is not built in, stops the server at startup.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
+| `AUTH_PUBLIC_URL` | Yes | none | The address the web app calls this server at, the same as its `PUBLIC_API_URL`, without a path: `https://api.example.com`. `http://` works for `localhost` only. Every sign-in is made for this address, so with another value nobody can sign in |
 | `AUTH_OPAQUE_SETUP` | Yes | none | The root secret of password sign-in. Make one with `server opaque-setup`. Every password stops working when it is lost, so back it up apart from the database |
 | `AUTH_ENCRYPTION_KEY` | Yes | none | Seals people's names in the database: 32 random bytes as base64url (`openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`) |
 | `AUTH_SETUP_TOKEN` | No | random, logged once | Proves that whoever registers the first account, the administrator, runs the server. The sample's value is refused outside `local` |
 | `AUTH_REGISTRATION` | No | `off` | `open` lets people sign up by themselves, `pending` after an administrator approves. Without a household, a new account sees nothing of the community |
+| `AUTH_LOCKOUT_MAX_MINUTES` | No | `60` | The longest lock after wrong passwords. Browsers where the person signed in before are not locked by other people's attempts |
 | `AUTH_TRUSTED_PROXIES` | No | none | Addresses of reverse proxies whose `X-Forwarded-For` counts for the limits per address |
 
 `AUTH_VAULT` is always on here, whatever it is set to: messages between neighbors are encrypted with it ([ADR-008](./adr/008-encrypted-messages.md)).
@@ -102,4 +104,4 @@ Public routes (no token required): `/`, `/health`, `/health/ready`, and rsauth's
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `PUBLIC_API_URL` | No | `http://localhost:3000` | Base URL for API requests from the browser (inlined at build time) |
+| `PUBLIC_API_URL` | No | `http://localhost:3000` | Base URL for API requests from the browser (inlined at build time). The server's `AUTH_PUBLIC_URL` has to name the same address |

@@ -6,6 +6,7 @@ import type { Contacts, Vault as VaultKey } from "@wasm/vault";
 import { ApiError, describeError, hasCode, refusal } from "@web/api/client";
 import { sendMessage } from "@web/api/routes/community";
 import {
+  acceptGroup,
   createGroup,
   fetchGroup,
   fetchPersonKey,
@@ -37,7 +38,13 @@ export type Conversation = {
   messages: OpenedMessage[];
 };
 
-type Opened = { key: VaultKey; userId: string; contacts: Contacts };
+type Opened = {
+  key: VaultKey;
+  userId: string;
+  contacts: Contacts;
+  /** The groups that this account is known to be a member of, and not only invited to. */
+  joined: Set<string>;
+};
 
 let opened: Opened | undefined;
 /** The last operation. They share one sharing key and its revision, so they run one by one. */
@@ -69,7 +76,7 @@ async function open(): Promise<Opened> {
       ? module.Contacts.open(key, userId, JSON.stringify(stored), seen ?? 0)
       : module.Contacts.start(userId)
   );
-  const mine = { key, userId, contacts };
+  const mine = { key, userId, contacts, joined: new Set<string>() };
   if (stored) {
     writeRevision(key.kid, stored.revision);
   } else {
@@ -205,7 +212,7 @@ export async function sendText(userId: string, text: string, latestGroup?: strin
     if (peer.familiarity === "changed") {
       throw refusal("The key of this neighbor changed. Check it first.", "KEY_CHANGED");
     }
-    const groupId = await usableGroup(contacts, userId, peer.key, latestGroup);
+    const groupId = await usableGroup(mine, userId, peer.key, latestGroup);
     if (contacts.unsaved) {
       await save(mine);
     }
@@ -220,9 +227,12 @@ export async function sendText(userId: string, text: string, latestGroup?: strin
   });
 }
 
-/** The key of the conversation, or a new one when somebody's key is not the same any more. */
+/**
+ * The key of the conversation, or a new one when somebody's key is not the same any more. A person
+ * joins the group that a neighbor made by writing back. Reading takes no answer.
+ */
 async function usableGroup(
-  contacts: Contacts,
+  { key: vault, contacts, joined }: Opened,
   userId: string,
   key: string,
   latest?: string
@@ -234,10 +244,15 @@ async function usableGroup(
       // Without its key the conversation continues with a new one.
     }
     if (attempt(() => contacts.fits(latest, userId, key))) {
+      if (!joined.has(latest)) {
+        await acceptGroup(latest);
+        joined.add(latest);
+      }
       return latest;
     }
   }
-  const group = attempt(() => contacts.createGroup(userId, key));
+  const group = attempt(() => contacts.createGroup(vault, userId, key));
   await createGroup(JSON.parse(group.body));
+  joined.add(group.id);
   return group.id;
 }

@@ -411,6 +411,11 @@ mod tests {
         let text = ravi.unseal(&talks[0]["last"]).expect("readable");
         assert_eq!(text, "The spare key is under the mat");
         assert!(ravi.people.fits(&group, &asha_id, &key).expect("a key"));
+        // Reading takes no answer to the invitation, and writing does.
+        c.post(&c.ravi, &to_asha, ravi.seal(&group, &c.asha, "Hello"))
+            .await
+            .refused(StatusCode::UNPROCESSABLE_ENTITY, "MESSAGE_KEY_REPLACED");
+        Device::accept(&c, &c.ravi, &group).await;
         c.post(&c.ravi, &to_asha, ravi.seal(&group, &c.asha, "Thank you"))
             .await
             .data(StatusCode::CREATED);
@@ -507,7 +512,7 @@ mod tests {
         let known = asha.people.familiarity(&ravi_id, &key).expect("a key");
         assert_eq!(format!("{known:?}"), "Changed");
         assert!(!asha.people.fits(&before, &ravi_id, &key).expect("a key"));
-        let refused = asha.people.create_group(&ravi_id, &key);
+        let refused = asha.start(&ravi_id, &key);
         assert_eq!(refused.expect_err("changed").code(), "KEY_CHANGED");
 
         let after = ravi.talk_to(&c, &c.ravi, &c.asha).await;

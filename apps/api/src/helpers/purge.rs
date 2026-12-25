@@ -1,5 +1,5 @@
 //! Hourly work: reminders of bills that are due soon, and the cleanup of ended sessions and of
-//! visitors, notifications and push subscriptions past their retention.
+//! visitors and notifications past their retention.
 
 use std::time::Duration;
 
@@ -19,7 +19,6 @@ pub async fn run(state: AppState, identity: Identity) {
         report("sessions", identity.purge().await);
         report("visitors", state.gate.purge().await);
         report("notifications", state.notifications.purge().await);
-        report("push subscriptions", state.push.purge().await);
     }
 }
 

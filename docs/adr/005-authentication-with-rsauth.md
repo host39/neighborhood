@@ -18,6 +18,8 @@ Neighborhood uses rsauth for accounts, sessions and roles, and writes none of th
 - rsauth's routes are at `/api/auth` and `/api/admin/users`. Everything else under `/api` is behind its guard, which loads the account on every request, so a disabled account or a revoked session loses access at once.
 - Core knows an `Actor` (id and role) and an `Accounts` port for names, not rsauth.
 - Only the password method is built in. Others need a Cargo feature and their settings.
+- A sign-in is made for one server ([rsauth's ADR-027](https://github.com/atb00ker/rsauth/blob/main/docs/adr/027-sign-in-bound-to-the-server.md)). The web app binds it to the address it was built for, never to one that a server names.
+- The browser keeps the device token of a sign-in for each username, also after signing out. A stranger who guesses passwords cannot lock a person out there. The token opens nothing.
 - `AUTH_ENCRYPTION_KEY` is required, so names are never stored in plain text.
 
 ## Consequences

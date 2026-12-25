@@ -23,7 +23,4 @@ pub trait PushRepository: Send + Sync {
     /// when each was announced. Each is handed out once, even when two servers ask together.
     async fn claim(&self, since: Timestamp, now: Timestamp)
     -> DomainResult<Vec<(Uuid, Timestamp)>>;
-
-    /// Deletes devices that were last registered before `before`.
-    async fn purge(&self, before: Timestamp) -> DomainResult<u64>;
 }

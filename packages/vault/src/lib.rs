@@ -246,8 +246,8 @@ impl Contacts {
     }
 
     #[wasm_bindgen(js_name = createGroup)]
-    pub fn create_group(&mut self, account: &str, key: &str) -> Outcome<NewGroup> {
-        let (id, body) = self.people.create_group(account, key)?;
+    pub fn create_group(&mut self, vault: &Vault, account: &str, key: &str) -> Outcome<NewGroup> {
+        let (id, body) = self.people.create_group(&vault.keys, account, key)?;
         Ok(NewGroup { id, body })
     }
 

@@ -82,7 +82,7 @@ These were not specified. Each is one constant or setting.
 | A single pass lasts at most 30 days, a recurring one a year | `packages/core/src/domains/gate/pass.rs` |
 | Visitor records are kept 90 days | `VISITOR_RETENTION_DAYS` |
 | Notifications are kept 90 days | `packages/core/src/domains/notification/service.rs` |
-| Ten devices for each person are told by push, and one is forgotten after 90 days without the app opening | `packages/core/src/domains/push/service.rs` |
+| Ten devices for each person are told by push, each until its session ends | `packages/core/src/domains/push/service.rs` |
 | Messages are locked again when the app is opened anew, unless a person keeps them unlocked in that browser | `apps/web/src/encryption/vault.ts` |
 | 20 messages a minute for each sender | `packages/core/src/domains/community/service.rs` |
 | Bills are due on day 10, without a late fee, with a reminder 2 days before. Administrators change all three | `packages/core/src/domains/billing/entities.rs` |

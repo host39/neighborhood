@@ -1,6 +1,5 @@
 //! Passes, visitors who wait at the gate, and visits.
 
-use axum::extract::DefaultBodyLimit;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
@@ -10,7 +9,7 @@ use neighborhood_contracts::{
     DetailsResponse, ExpectedVisitorResponse, GateSummaryResponse, ListResponse, PassCheckResponse,
     PassCodeRequest, PassResponse, VisitResponse, VisitorRequestResponse,
 };
-use neighborhood_core::{NewPass, NewRequest, PassKey, Photo};
+use neighborhood_core::{NewPass, NewRequest, PassKey};
 use neighborhood_middleware::{HttpError, JsonBody, PathParams, QueryParams, RawBody};
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -38,11 +37,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(admit_request))
         .routes(routes!(visits))
         .routes(routes!(leave))
-        .merge(
-            OpenApiRouter::new()
-                .routes(routes!(photo, add_photo))
-                .layer(DefaultBodyLimit::max(Photo::MAX)),
-        )
+        .routes(routes!(photo, add_photo))
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, IntoParams)]
@@ -706,6 +701,12 @@ mod tests {
         upload(&c.gate, vec![0; 2 * 1024 * 1024 + 1])
             .await
             .refused(StatusCode::PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE");
+        let mut largest = png.clone();
+        largest.resize(2 * 1024 * 1024, 0);
+        assert_eq!(
+            upload(&c.gate, largest).await.status,
+            StatusCode::NO_CONTENT
+        );
         let saved = upload(&c.gate, png.clone()).await;
         assert_eq!(saved.status, StatusCode::NO_CONTENT);
 

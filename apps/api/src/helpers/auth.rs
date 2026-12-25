@@ -6,6 +6,7 @@
 //!   of the application's `/api` routes.
 //! - [`Caller`] turns the signed-in account into core's [`Actor`].
 //! - [`Duties`] adds what the application knows about an account to rsauth's role.
+//! - [`SessionId`] names the session of a request, for what ends with it.
 //! - [`Session`] lets a stream ask again who the caller is, long after the guard ran.
 //! - [`Directory`] is core's `Accounts` port, through rsauth's service and never its tables.
 //! - [`Keyrings`] is core's `KeyGroups` port, through rsauth's sharing service.
@@ -23,7 +24,10 @@ use neighborhood_core::{
 };
 use neighborhood_database::{DbPool, Env};
 use neighborhood_middleware::{HttpError, method_not_allowed};
-use rsauth::{AuthConfig, AuthService, AuthUser, GroupId, RsAuth, SharingService};
+use rsauth::{
+    AuthConfig, AuthError, AuthMethod, AuthService, AuthUser, GroupId, Principal, RsAuth,
+    SharingService,
+};
 use utoipa_axum::router::OpenApiRouter;
 use uuid::Uuid;
 
@@ -37,18 +41,20 @@ const VAULT: &str = "AUTH_VAULT";
 pub struct IdentityConfig(AuthConfig);
 
 impl IdentityConfig {
-    /// Fails with the name of every invalid variable. rsauth stores names in plain text without
+    /// Fails with the name of every variable that is invalid or has no effect. rsauth stores names in plain text without
     /// `AUTH_ENCRYPTION_KEY`, so the key is required here. The vault is always on: messages
     /// between neighbors need it (ADR-008).
-    pub fn parse(env: &Env) -> Result<Self, Vec<&'static str>> {
+    pub fn parse(env: &Env) -> Result<Self, Vec<String>> {
         if env.get(ENCRYPTION_KEY).is_none() {
-            return Err(vec![ENCRYPTION_KEY]);
+            return Err(vec![ENCRYPTION_KEY.to_owned()]);
         }
         let mut vars = env.vars().clone();
         vars.insert(VAULT.to_owned(), "true".to_owned());
-        AuthConfig::parse(&vars)
-            .map(Self)
-            .map_err(|error| error.fields)
+        AuthConfig::parse(&vars).map(Self).map_err(|error| {
+            let invalid = error.fields.into_iter().map(str::to_owned);
+            let ignored = error.ignored.into_iter().map(|ignored| ignored.name);
+            invalid.chain(ignored).collect()
+        })
     }
 }
 
@@ -98,7 +104,10 @@ impl Identity {
 
     /// Core's `KeyGroups` port.
     pub fn key_groups(&self) -> Keyrings {
-        Keyrings(self.0.sharing().cloned())
+        Keyrings {
+            accounts: Arc::clone(self.0.service()),
+            sharing: self.0.sharing().cloned(),
+        }
     }
 
     /// What [`Session`] checks its token with.
@@ -136,6 +145,25 @@ impl FromRequestParts<AppState> for Caller {
             .map_err(|_| DomainError::internal("api.auth.guard.missing", "no guard ran"))?;
         let actor = state.duties.actor(user.user_id, user.role).await?;
         Ok(Self(actor))
+    }
+}
+
+/// The id of the session a request came with.
+#[derive(Clone, Copy, Debug)]
+pub struct SessionId(pub Uuid);
+
+impl FromRequestParts<AppState> for SessionId {
+    type Rejection = HttpError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let user = AuthUser::from_request_parts(parts, state).await.ok();
+        let id = user
+            .and_then(|user| user.session_id)
+            .ok_or_else(|| DomainError::internal("api.auth.guard.missing", "no guard ran"))?;
+        Ok(Self(id.as_uuid()))
     }
 }
 
@@ -271,23 +299,41 @@ impl Accounts for Directory {
 
 /// The sharing groups of rsauth.
 #[derive(Clone)]
-pub struct Keyrings(Option<Arc<SharingService>>);
+pub struct Keyrings {
+    accounts: Arc<AuthService>,
+    sharing: Option<Arc<SharingService>>,
+}
 
 #[async_trait]
 impl KeyGroups for Keyrings {
-    async fn key(&self, group_id: Uuid, people: [Uuid; 2]) -> DomainResult<Option<String>> {
+    async fn key(
+        &self,
+        group_id: Uuid,
+        sender: Uuid,
+        recipient: Uuid,
+    ) -> DomainResult<Option<String>> {
         const FAILED: &str = "api.auth.key-group.failed";
         let failed = |error| DomainError::internal(FAILED, error);
         let sharing = self
-            .0
+            .sharing
             .as_ref()
             .ok_or_else(|| DomainError::internal(FAILED, "the vault is off"))?;
-        let group = GroupId::from(group_id);
-        let [first, second] = people.map(|id| sharing.membership(group, rsauth::UserId::from(id)));
-        let (first, second) = tokio::try_join!(first, second).map_err(failed)?;
-        Ok(first
-            .and(second)
-            .map(|membership| membership.kid.as_str().to_owned()))
+        let Some(user) = self.accounts.user(sender.into()).await.map_err(failed)? else {
+            return Ok(None);
+        };
+        // `membership` does not tell an invitation from somebody who left, so this reads the group
+        // as the sender sees it.
+        let sender = Principal::external(user.id, user.username, user.role, AuthMethod::Password);
+        let group = match sharing.group(&sender, GroupId::from(group_id), None).await {
+            Ok(view) => view.group,
+            Err(AuthError::NotFound { .. }) => return Ok(None),
+            Err(error) => return Err(failed(error)),
+        };
+        let writes = group
+            .member(sender.user_id)
+            .is_some_and(|member| member.accepted);
+        let reads = group.member(recipient.into()).is_some();
+        Ok((writes && reads).then(|| group.kid.as_str().to_owned()))
     }
 }
 
@@ -300,10 +346,12 @@ pub(crate) mod testing {
     use rsauth::base64url::{decode, encode};
     use rsauth::opaque::{Login, Registration, Server};
     use rsauth::testing::Fakes;
-    use rsauth::{AuthConfig, EncryptionConfig, RsAuth};
+    use rsauth::{AuthConfig, EncryptionConfig, RsAuth, bind_to_server};
 
     use crate::helpers::auth::{Identity, IdentityConfig};
 
+    /// The address people reach the test server at, which sign-ins are made for.
+    const SERVER: &str = "https://api.example.com";
     pub const SETUP_TOKEN: &str = "test-setup-token-0123456789";
     const OPAQUE_SETUP: &str = "opaque-v1:DWw2ywi8Dh-RJfqFNs_5RsxkbfyeQfn5uUZ6DPW3pkHGIpx6KDC6CMycZvafzNOKMm0cLNC9enf4uefaWHRcnVzp6m0XugmQTKiPo9eiXpGWtTxyqXb22LY1zFzRNIUBaLHB6pTEXh-qd-WVYYuuKi9K78YrnwDT9MRKZbpxPXs";
     const ENCRYPTION_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
@@ -311,6 +359,7 @@ pub(crate) mod testing {
     pub fn config() -> IdentityConfig {
         IdentityConfig(
             AuthConfig::builder()
+                .public_url(SERVER)
                 .setup_token(SETUP_TOKEN)
                 .vault(true)
                 .opaque_setup(OPAQUE_SETUP)
@@ -336,7 +385,7 @@ pub(crate) mod testing {
         }
     }
 
-    /// A password the client signs in with: the request, then the proof for the server's answer.
+    /// A password the client signs in with: the request, then the proofs for the server's answer.
     pub struct SigningIn(&'static str, Login);
 
     impl SigningIn {
@@ -345,10 +394,15 @@ pub(crate) mod testing {
             (Self(password, client), encode(&request))
         }
 
-        pub fn finish(self, response: &str) -> String {
+        /// The finalization, and the proof that the sign-in is for this server.
+        pub fn finish(self, response: &str) -> (String, String) {
             let response = decode(response).expect("base64url");
             let signed = self.1.finish(self.0, &response).expect("the password");
-            encode(&signed.finalization)
+            let session_key = encode(&signed.session_key);
+            (
+                encode(&signed.finalization),
+                bind_to_server(SERVER, &session_key),
+            )
         }
     }
 
@@ -397,11 +451,12 @@ mod tests {
     }
 
     #[test]
-    fn names_every_invalid_variable() {
+    fn names_every_variable_that_is_invalid_or_does_nothing() {
         let env = Env::from([
             ("AUTH_ENCRYPTION_KEY", "short"),
             ("AUTH_SETUP_TOKEN", "short"),
             ("AUTH_OPAQUE_SETUP", "opaque-v1:short"),
+            ("AUTH_OIDC_ISSUER", "https://id.example.com"),
         ]);
         let mut fields = IdentityConfig::parse(&env).expect_err("invalid");
         fields.sort_unstable();
@@ -409,7 +464,9 @@ mod tests {
             fields,
             [
                 "AUTH_ENCRYPTION_KEY",
+                "AUTH_OIDC_ISSUER",
                 "AUTH_OPAQUE_SETUP",
+                "AUTH_PUBLIC_URL",
                 "AUTH_SETUP_TOKEN"
             ]
         );

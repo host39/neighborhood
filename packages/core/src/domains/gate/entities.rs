@@ -14,6 +14,7 @@ const RING_MINUTES: i64 = 1;
 pub(crate) const ANSWER_MINUTES: i64 = 15;
 /// How long an approval lets the visitor in.
 const ADMIT_MINUTES: i64 = 60;
+/// Also the largest body that a route takes. A larger one needs a limit outside the guard.
 const PHOTO_MAX: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -187,9 +188,6 @@ pub struct Photo {
 }
 
 impl Photo {
-    /// Largest photo in bytes.
-    pub const MAX: usize = PHOTO_MAX;
-
     /// Tells the kind from the bytes themselves, never from what the sender says.
     pub fn new(bytes: Vec<u8>) -> DomainResult<Self> {
         let refused = |message: &str| DomainError::validation(message).with_field("photo");

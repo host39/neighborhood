@@ -81,7 +81,7 @@ impl AppConfig {
         let model = model(&mut parser);
         let identity = IdentityConfig::parse(env);
         for field in identity.as_ref().err().into_iter().flatten() {
-            parser.reject(field);
+            parser.reject(field.as_str());
         }
         if !environment.is_local() {
             for (name, sample) in SAMPLE_AUTH {
@@ -93,7 +93,7 @@ impl AppConfig {
             }
         }
         parser.finish(INVALID)?;
-        let invalid = |fields: Vec<&'static str>| EnvError {
+        let invalid = |fields: Vec<String>| EnvError {
             key: INVALID,
             fields,
         };
@@ -107,7 +107,7 @@ impl AppConfig {
             cors_allowed_origins,
             db: DbConfig::parse(env)?,
             gate: GateSettings {
-                zone: zone.map_err(|_| invalid(vec!["COMMUNITY_TIME_ZONE"]))?,
+                zone: zone.map_err(|_| invalid(vec!["COMMUNITY_TIME_ZONE".to_owned()]))?,
                 retention_days,
             },
             push,
@@ -190,7 +190,8 @@ mod tests {
         ("DB_PASSWORD", "postgres"),
     ];
 
-    const AUTH: [(&str, &str); 2] = [
+    const AUTH: [(&str, &str); 3] = [
+        ("AUTH_PUBLIC_URL", "https://api.example.com"),
         (
             "AUTH_ENCRYPTION_KEY",
             "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
@@ -320,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn requires_the_secrets_of_sign_in() {
+    fn requires_the_settings_of_sign_in() {
         for (missing, _) in AUTH {
             let env: Env = DB
                 .iter()
