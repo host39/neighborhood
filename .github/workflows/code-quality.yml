@@ -232,6 +232,9 @@ jobs:
       - name: Build API
         run: cargo build --release --locked -p neighborhood-api -p neighborhood-database
 
+      - name: Check reporting role isolation
+        run: bash scripts/test-readonly.sh target/release/server
+
       - name: Run Bruno smoke tests
         env:
           BRUNO_API_EXECUTABLE: target/release/server
