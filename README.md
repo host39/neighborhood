@@ -140,3 +140,5 @@ Logos, icons, colours and social images are in [`docs/brand`](docs/brand/README.
 ## License
 
 [GNU Affero General Public License v3.0](./LICENSE).
+
+The Neighborhood™ name and logo are trademarks of this project and are not covered by the license. See [TRADEMARKS.md](TRADEMARKS.md) before using them anywhere else.
