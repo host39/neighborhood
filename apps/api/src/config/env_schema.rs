@@ -83,6 +83,14 @@ impl AppConfig {
         for field in identity.as_ref().err().into_iter().flatten() {
             parser.reject(field.as_str());
         }
+        // RSAuth leaves SMTP settings to its optional mailer. This binary has no mailer.
+        for name in env
+            .vars()
+            .keys()
+            .filter(|name| name.starts_with("AUTH_SMTP_"))
+        {
+            parser.reject(name);
+        }
         if !environment.is_local() {
             for (name, sample) in SAMPLE_AUTH {
                 // RSAuth also reads padded base64url.
@@ -221,6 +229,18 @@ mod tests {
             assert_eq!(parse("production").expect_err("refused").fields, [name]);
             assert!(sample.contains(&format!("{}={value}\n", name.trim_end_matches("_PREVIOUS"))));
         }
+    }
+
+    #[test]
+    fn refuses_unsupported_smtp_settings() {
+        let mut error = AppConfig::parse(&env(&[
+            ("ENVIRONMENT", "local"),
+            ("AUTH_SMTP_URL", "smtp://example.com"),
+            ("AUTH_SMTP_FROM", ""),
+        ]))
+        .expect_err("SMTP settings must stop startup");
+        error.fields.sort_unstable();
+        assert_eq!(error.fields, ["AUTH_SMTP_FROM", "AUTH_SMTP_URL"]);
     }
 
     #[test]
