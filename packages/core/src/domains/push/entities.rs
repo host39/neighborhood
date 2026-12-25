@@ -13,6 +13,8 @@ const ENDPOINT_MAX: usize = 2_048;
 pub struct PushSubscription {
     pub id: Uuid,
     pub user_id: Uuid,
+    /// The device is forgotten when this session ends.
+    pub session_id: Uuid,
     /// The address at the push service.
     pub endpoint: String,
     /// The device's P-256 key, uncompressed.
@@ -25,6 +27,7 @@ pub struct PushSubscription {
 impl PushSubscription {
     pub fn new(
         user_id: Uuid,
+        session_id: Uuid,
         endpoint: &str,
         public_key: &[u8],
         secret: &[u8],
@@ -42,6 +45,7 @@ impl PushSubscription {
         Ok(Self {
             id: Uuid::now_v7(),
             user_id,
+            session_id,
             endpoint: endpoint.to_owned(),
             public_key: public_key
                 .try_into()
@@ -79,7 +83,9 @@ mod tests {
     #[test]
     fn checks_what_a_device_registers() {
         let new = |endpoint: &str, key: &[u8], secret: &[u8]| {
-            PushSubscription::new(Uuid::now_v7(), endpoint, key, secret, Timestamp::UNIX_EPOCH)
+            let [user_id, session_id] = [Uuid::now_v7(), Uuid::now_v7()];
+            let now = Timestamp::UNIX_EPOCH;
+            PushSubscription::new(user_id, session_id, endpoint, key, secret, now)
         };
         let url = "https://push.example.com/abc";
         let (key, secret) = ([4; 65], [1; 16]);

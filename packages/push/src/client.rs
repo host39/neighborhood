@@ -243,7 +243,9 @@ mod tests {
         let key = EphemeralPrivateKey::generate(&ECDH_P256, &random)
             .and_then(|key| key.compute_public_key())
             .expect("a device key");
-        let device = PushSubscription::new(Uuid::now_v7(), endpoint, key.as_ref(), &[7; 16], NOW);
+        let [user_id, session_id] = [Uuid::now_v7(), Uuid::now_v7()];
+        let device =
+            PushSubscription::new(user_id, session_id, endpoint, key.as_ref(), &[7; 16], NOW);
         PushAlert {
             subscription: device.expect("valid"),
             expires_at: NOW + 15.minutes(),

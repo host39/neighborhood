@@ -102,7 +102,12 @@ impl People {
 
     /// A key for the conversation with `account`, whose key was accepted: the group's id and the
     /// body of `POST /auth/sharing/groups`. Both people manage it, so either can leave.
-    pub fn create_group(&mut self, account: &str, key: &str) -> Result<(String, String), Failure> {
+    pub fn create_group(
+        &mut self,
+        keys: &Keys,
+        account: &str,
+        key: &str,
+    ) -> Result<(String, String), Failure> {
         let id = new_id(&mut OsRandom);
         let seats = [
             Seat {
@@ -118,7 +123,7 @@ impl People {
         ];
         let (group, change) =
             self.identity
-                .create_group(&mut OsRandom, &mut self.trust, &id, &seats)?;
+                .create_group(&mut OsRandom, keys, &mut self.trust, &id, &seats)?;
         self.groups.insert(id.clone(), group);
         Ok((id, write(&change)?))
     }
@@ -236,7 +241,7 @@ mod tests {
             .accept(&writer_id, &key(writer), false)
             .expect("accepted");
         let (group, body) = writer
-            .create_group(&reader_id, &key(reader))
+            .create_group(&Keys::generate(&mut OsRandom), &reader_id, &key(reader))
             .expect("a group");
         let change: GroupChange = read(&body).expect("a change");
         let grant = change

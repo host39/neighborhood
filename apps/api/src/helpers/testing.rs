@@ -506,18 +506,30 @@ impl Device {
         c.get(person, &uri).await.data(StatusCode::OK).to_string()
     }
 
+    /// A conversation key for `account`: the group's id, and the body that makes it.
+    pub fn start(&mut self, account: &str, key: &str) -> Result<(String, String), Failure> {
+        self.people.create_group(self.vault.keys(), account, key)
+    }
+
     /// A conversation key for `person` and `other`, whose sharing key is accepted.
     pub async fn talk_to(&mut self, c: &Community, person: &Person, other: &Person) -> String {
         let key = Self::key(c, person, other).await;
         let account = other.id.to_string();
         let accepted = self.people.accept(&account, &key, false);
         accepted.expect("accepted");
-        let (group, body) = self.people.create_group(&account, &key).expect("a group");
+        let (group, body) = self.start(&account, &key).expect("a group");
         c.post(person, GROUPS, json_text(&body))
             .await
             .data(StatusCode::CREATED);
         self.save(c, person).await;
         group
+    }
+
+    /// Accepts the conversation key that somebody else made, as answering does.
+    pub async fn accept(c: &Community, person: &Person, group: &str) {
+        let uri = format!("{GROUPS}/{group}/accept");
+        let accepted = c.post(person, &uri, json!({})).await;
+        assert_eq!(accepted.status, StatusCode::NO_CONTENT, "{}", accepted.body);
     }
 
     /// Opens the conversation key that a message names.
@@ -632,15 +644,17 @@ async fn invite(app: &Router, admin: &Person, username: &str, role: &str) -> Per
         "registrationRecord": client.finish(&text(&started, "registrationResponse")),
     });
     let uri = "/api/auth/opaque/enroll/finish";
-    step(app, uri, None, body, StatusCode::NO_CONTENT).await;
+    step(app, uri, None, body, StatusCode::OK).await;
 
     let (client, sent) = SigningIn::start(PASSWORD);
     let body = json!({ "username": username, "credentialRequest": sent });
     let uri = "/api/auth/opaque/login/start";
     let started = step(app, uri, None, body, StatusCode::OK).await;
+    let (finalization, server_proof) = client.finish(&text(&started, "credentialResponse"));
     let body = json!({
         "login": started["login"],
-        "credentialFinalization": client.finish(&text(&started, "credentialResponse")),
+        "credentialFinalization": finalization,
+        "serverProof": server_proof,
     });
     let uri = "/api/auth/opaque/login/finish";
     let session = step(app, uri, None, body, StatusCode::OK).await;

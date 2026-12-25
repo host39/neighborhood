@@ -5,10 +5,12 @@ import { FormDialog } from "@web/components/Modal/FormDialog";
 import { NewPasswordFields } from "@web/components/Session/NewPasswordFields";
 import { adoptPassword } from "@web/encryption/vault";
 import { log } from "@web/logging";
+import { useSession } from "@web/session/context";
 import { passwordProblem } from "@web/session/password";
 import { type FC, useState } from "react";
 
 export const PasswordDialog: FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { user } = useSession();
   const [current, setCurrent] = useState("");
   const [typed, setTyped] = useState({ password: "", repeated: "" });
 
@@ -17,7 +19,7 @@ export const PasswordDialog: FC<{ onClose: () => void }> = ({ onClose }) => {
     if (problem) {
       throw refusal(problem, "VALIDATION_ERROR");
     }
-    const keys = await changePassword(current, typed.password);
+    const keys = await changePassword(user.username, current, typed.password);
     try {
       await adoptPassword(keys);
     } catch (error) {

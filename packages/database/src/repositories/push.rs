@@ -30,6 +30,7 @@ fn subscription(row: &PgRow) -> sqlx::Result<PushSubscription> {
     Ok(PushSubscription {
         id: row.try_get("id")?,
         user_id: row.try_get("user_id")?,
+        session_id: row.try_get("session_id")?,
         endpoint: row.try_get("endpoint")?,
         public_key: bytes(row, "public_key")?,
         secret: bytes(row, "secret")?,
@@ -44,15 +45,17 @@ impl PushRepository for SqlxPushRepository {
             let mut transaction = self.pool.begin().await?;
             sqlx::query(
                 "INSERT INTO push_subscriptions \
-                 (registered_at, id, user_id, endpoint, public_key, secret) \
-                 VALUES ($1, $2, $3, $4, $5, $6) \
+                 (registered_at, id, user_id, session_id, endpoint, public_key, secret) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7) \
                  ON CONFLICT (endpoint) DO UPDATE SET registered_at = excluded.registered_at, \
                    id = excluded.id, user_id = excluded.user_id, \
+                   session_id = excluded.session_id, \
                    public_key = excluded.public_key, secret = excluded.secret",
             )
             .bind(subscription.registered_at.to_sqlx())
             .bind(subscription.id)
             .bind(subscription.user_id)
+            .bind(subscription.session_id)
             .bind(&subscription.endpoint)
             .bind(&subscription.public_key[..])
             .bind(&subscription.secret[..])
@@ -124,14 +127,5 @@ impl PushRepository for SqlxPushRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(internal("database.push.claim.failed"))
-    }
-
-    async fn purge(&self, before: Timestamp) -> DomainResult<u64> {
-        let purged = sqlx::query("DELETE FROM push_subscriptions WHERE registered_at < $1")
-            .bind(before.to_sqlx())
-            .execute(&self.pool)
-            .await
-            .map_err(internal("database.push.purge.failed"))?;
-        Ok(purged.rows_affected())
     }
 }

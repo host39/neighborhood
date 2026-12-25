@@ -26,7 +26,7 @@ Messages between neighbors are always encrypted ([ADR-008](./adr/008-encrypted-m
 | Neighbor ties | Who follows or blocks whom | The server, to apply it |
 | Posts and announcements | Title, text, author | Everybody |
 | Notifications | Kind, subject and times, no text | The person |
-| Push subscriptions | Address of the push service and keys | The server, to send |
+| Push subscriptions | Address of the push service, keys, and the session | The server, to send |
 
 Visitors have no account and did not agree to anything. Their names, phone numbers and photos are the most sensitive readable data here.
 
@@ -47,6 +47,7 @@ Visitors have no account and did not agree to anything. Their names, phone numbe
 | --- | --- |
 | Visits, visitor requests with their photos, ended passes | `VISITOR_RETENTION_DAYS`, 90 by default |
 | Notifications | 90 days |
+| Push subscriptions | The session ends |
 | Messages | One of the two accounts is deleted |
 | Bills, tickets, posts, watch list | Somebody removes them, or no limit |
 

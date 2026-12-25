@@ -68,6 +68,11 @@ export async function fetchGroup(id: string, from?: number): Promise<SharingGrou
   return (await apiFetch(path, sharingGroupBodySchema)).data;
 }
 
+/** Joins a group that a neighbor made. Does nothing for a member. */
+export function acceptGroup(id: string): Promise<void> {
+  return apiSend(API.accounts(authRoutes.acceptSharingGroup(id)), { method: "POST" });
+}
+
 export function createGroup(body: unknown): Promise<void> {
   return apiSend(API.accounts(authRoutes.sharingGroups), { method: "POST", body });
 }

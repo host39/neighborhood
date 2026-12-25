@@ -8,6 +8,12 @@ use crate::shared::errors::DomainResult;
 
 #[async_trait]
 pub trait KeyGroups: Send + Sync {
-    /// The id of the group's current key, or `None` unless both of `people` hold it.
-    async fn key(&self, group_id: Uuid, people: [Uuid; 2]) -> DomainResult<Option<String>>;
+    /// The id of the group's current key. `None` unless `sender` is in the group, and `recipient`
+    /// is too or is invited to it.
+    async fn key(
+        &self,
+        group_id: Uuid,
+        sender: Uuid,
+        recipient: Uuid,
+    ) -> DomainResult<Option<String>>;
 }

@@ -16,6 +16,7 @@ A visitor waits at the gate until a resident answers, for at most 15 minutes. Th
 - **A stream ends with its session.** The session is checked again before each event, and every 15 seconds on a quiet stream.
 - **Closed clients get Web Push.** It is an open standard that browsers speak to their maker's service and that UnifiedPush speaks to a service of one's own, such as ntfy. The server needs a key it makes itself (`server push-key`) and no account anywhere. Without the key, push is off and everything else works.
 - **A push message says only that a visitor waits.** It is `{"kind":"visitor_request"}`, encrypted to the device, and is dropped when the request has run out. Nothing but a visitor request is pushed.
+- **A device is told until its session ends.** Its row references the session, so signing out, a revoked session, a password changed on another device and a disabled account all remove it. The app registers the device again when somebody signs in.
 - **One server sends each alert.** An `UPDATE` marks the notification and returns it to one server only. Alerts that were missed, for example while the server was down, are found again every 30 seconds while the request still waits.
 
 ## Consequences
@@ -29,7 +30,7 @@ A visitor waits at the gate until a resident answers, for at most 15 minutes. Th
 
 - Each server keeps one more database connection open, outside the pool, and one HTTP connection for each open client. Streams are limited to 6 for each person, where a new one replaces the oldest, and 768 for each server.
 - A connection pooler in transaction mode does not support `LISTEN`, so the server has to reach Postgres directly.
-- A device keeps getting alerts after its session was revoked, until it unsubscribes, the person removes all their devices, their account is disabled or 90 days pass. The alert says nothing, and opening it needs a session.
+- Alerts stop when nobody opened the app for so long that the session ended, after 30 days by default (`AUTH_SESSION_TTL_DAYS`). The person has to sign in again first.
 - An alert that is lost when the server stops between marking and sending is not sent again. The notification itself stays in the list.
 
 ## Alternatives Considered

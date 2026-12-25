@@ -28,6 +28,7 @@ let header: Json | undefined;
 let sharing: Json | undefined;
 let keys: Map<string, Json>;
 let groups: Map<string, Json>;
+let accepted: string[];
 let sent: Json[];
 let recoveryKey: string;
 
@@ -53,12 +54,16 @@ function serve(url: URL, { method = "GET", body }: RequestInit): Response {
   if (path === "/sharing/groups") {
     return new Response(null, { status: 201 });
   }
+  if (last === "accept") {
+    accepted.push(path.split("/").at(-2) as string);
+    return new Response(null, { status: 204 });
+  }
   if (path.startsWith("/sharing/groups/")) {
     return answer(groups.get(last));
   }
   if (method === "POST") {
     sent.push(json);
-    return new Response(null, { status: 204 });
+    return answer({ ...json, senderId: ME, recipientId: last, createdAt: NOW, readAt: null });
   }
   return missing();
 }
@@ -66,13 +71,14 @@ function serve(url: URL, { method = "GET", body }: RequestInit): Response {
 /** A neighbor's device, with a conversation that it started with this account. */
 function neighbor(id: string) {
   const contacts = Contacts.start(id);
-  keys.set(id, JSON.parse(contacts.save(Vault.generate())).publicKey);
+  const vault = Vault.generate();
+  keys.set(id, JSON.parse(contacts.save(vault)).publicKey);
   const mine = JSON.stringify(sharing?.publicKey);
   contacts.accept(ME, mine, false);
-  const group = contacts.createGroup(ME, mine);
-  const { grants, ...signed } = JSON.parse(group.body);
+  const group = contacts.createGroup(vault, ME, mine);
+  const { grants, header, signature } = JSON.parse(group.body);
   const grant = grants.find(({ account }: Json) => account === ME).sealed;
-  groups.set(group.id, { headers: [signed], grant, past: [], members: [ME, id] });
+  groups.set(group.id, { headers: [{ header, signature }], grant, past: [], members: [ME, id] });
   /** A message as the server gives it out, in the name of `senderId`. */
   const write = (text: string, senderId = id): MessageResponse => {
     const messageId = crypto.randomUUID();
@@ -86,7 +92,7 @@ function neighbor(id: string) {
       createdAt: NOW,
     };
   };
-  return { id, write };
+  return { id, group: group.id, write };
 }
 
 /** Sets messages up, as another browser would have, and opens them here. */
@@ -117,6 +123,7 @@ beforeEach(async () => {
   sharing = undefined;
   keys = new Map();
   groups = new Map();
+  accepted = [];
   sent = [];
   recoveryKey = newRecoveryKey();
   const stored = new Map<string, string>();
@@ -148,6 +155,19 @@ test("a message only appears between the two people who wrote it", async () => {
     eve.write("In the name of Bob", BOB),
   ]);
   expect(messages.map(({ text }) => text)).toEqual(["From Bob", undefined, undefined]);
+});
+
+test("only an answer joins the conversation that a neighbor started", async () => {
+  await start();
+  const bob = neighbor(BOB);
+  const { messages } = await readConversation(BOB, [bob.write("Hello")]);
+  expect(messages.map(({ text }) => text)).toEqual(["Hello"]);
+  expect(accepted).toEqual([]);
+
+  await sendText(BOB, "Hello, Bob", bob.group);
+  await sendText(BOB, "How are you?", bob.group);
+  expect(accepted).toEqual([bob.group]);
+  expect(sent.map(({ groupId }) => groupId)).toEqual([bob.group, bob.group]);
 });
 
 test("a server cannot say that messages were never set up", async () => {

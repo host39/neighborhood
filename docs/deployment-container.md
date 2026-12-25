@@ -10,7 +10,7 @@ Build from the repository root after reviewing the embedded SQL in `packages/dat
 docker build -f apps/api/Dockerfile -t neighborhood-api .
 ```
 
-Create the PostgreSQL database first. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/neighborhood/api.env` file. Set `ENVIRONMENT=production`, make new `AUTH_OPAQUE_SETUP` and `AUTH_ENCRYPTION_KEY` values ([Authentication](./env.md#authentication)), set `COMMUNITY_TIME_ZONE` and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
+Create the PostgreSQL database first. Store the [API environment](./env.md) outside the repository, for example in a protected `/etc/neighborhood/api.env` file. Set `ENVIRONMENT=production`, set `AUTH_PUBLIC_URL` to the `https` address that the proxy gives the API, make new `AUTH_OPAQUE_SETUP` and `AUTH_ENCRYPTION_KEY` values ([Authentication](./env.md#authentication)), set `COMMUNITY_TIME_ZONE` and supply `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Use a hostname reachable from the container. PostgreSQL TLS verification defaults to on in production. For a private CA, mount its certificate read-only and set `DB_SSL_ROOT_CERT` to the path inside the container.
 
 `docker run --rm neighborhood-api opaque-setup` prints a new `AUTH_OPAQUE_SETUP`. Keep it and `AUTH_ENCRYPTION_KEY` in your secret store and in a backup apart from the database's.
 
@@ -73,6 +73,8 @@ pnpm install --frozen-lockfile
 make wasm
 PUBLIC_API_URL=https://api.example.com pnpm --filter @neighborhood/web build
 ```
+
+`PUBLIC_API_URL` and the server's `AUTH_PUBLIC_URL` have to be the same address. Otherwise nobody can sign in.
 
 Serve `apps/web/dist` from a static host over HTTPS. Browsers offer the camera, push and the installed app only there. [pwa.md](pwa.md#serving-it) has the headers.
 
