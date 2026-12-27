@@ -13,9 +13,11 @@
   --nh-approved: light-dark(#15803d, #4ade80); /* Approved entry, paid bill */
   --nh-pending: light-dark(#b45309, #fbbf24); /* Waiting for a resident or an admin */
   --nh-denied: light-dark(#b91c1c, #f87171); /* Denied entry, overdue bill */
+  --nh-brand-leaf: #16a34a; /* logo and artwork only */
+  --nh-brand-mint: #a7f3d0; /* logo and artwork only */
+  --nh-brand-deep: #15803d; /* logo and artwork only */
   --nh-brand-cloud: #f8fafc; /* logo and artwork only */
   --nh-brand-slate: #334155; /* logo and artwork only */
-  --nh-brand-leaf: #16a34a; /* logo and artwork only */
   --nh-font-heading: "Outfit", "Inter", system-ui, sans-serif;
   --nh-font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
