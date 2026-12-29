@@ -17,6 +17,6 @@ To add a new ADR:
 - [005 - Authentication With rsauth](./005-authentication-with-rsauth.md)
 - [006 - Roles and Residency](./006-roles-and-residency.md)
 - [007 - Live News and Push](./007-live-news-and-push.md)
-- [008 - Encrypted Messages](./008-encrypted-messages.md)
+- [008 - Messages on the Server](./008-messages-on-the-server.md)
 - [009 - A Web App on Every Device](./009-web-app-on-every-device.md)
 - [010 - Questions Answered by an AI Model](./010-assistant.md)

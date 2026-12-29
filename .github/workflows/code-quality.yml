@@ -84,7 +84,6 @@ jobs:
         if: needs.scope.outputs.markdown == 'true'
         run: pnpm check:markdown
 
-  # The web app needs Rust, because its encryption is `packages/vault` as WebAssembly.
   web:
     name: Web
     needs: scope
@@ -101,24 +100,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # rustup ships with the runner, so no third-party action sets up Rust.
-      - name: Setup Rust
-        run: rustup toolchain install stable --profile minimal --no-self-update --target wasm32-unknown-unknown
-
-      - name: Cache Cargo
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: wasm
-
-      - name: Read the wasm-bindgen version
-        id: bindgen
-        run: echo "version=$(sed -n 's/^wasm-bindgen = "=\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
-
-      - name: Install wasm-bindgen CLI
-        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
-        with:
-          tool: wasm-bindgen-cli@${{ steps.bindgen.outputs.version }}
-
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -130,9 +111,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build the encryption to WebAssembly
-        run: make wasm
 
       - name: Type check
         run: pnpm type-check

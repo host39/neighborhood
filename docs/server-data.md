@@ -1,16 +1,10 @@
 # Data on the Server
 
-What a Neighborhood server stores, field by field, and what is encrypted end to end. This page follows the schema and the code as of December 2026. Accounts, sessions and keys are in [RSAuth's page](https://github.com/atb00ker/rsauth/blob/main/docs/server-data.md).
+What a Neighborhood server stores, field by field, and who has to read it. This page follows the schema and the code as of December 2026. Accounts, sessions and keys are in [RSAuth's page](https://github.com/atb00ker/rsauth/blob/main/docs/server-data.md).
 
-Messages between neighbors are always encrypted ([ADR-008](./adr/008-encrypted-messages.md)). Everything else is readable for the server, because the administrators, the help desk and the gate work with it. Everything, photos included, is in PostgreSQL.
+Nothing is encrypted end to end. Names of accounts are sealed with the server's key `AUTH_ENCRYPTION_KEY`, and the rest is readable text. Everything, photos included, is in PostgreSQL.
 
-## Encrypted End to End
-
-| Data | Encrypted | Readable |
-| --- | --- | --- |
-| `messages` | The text, with the id, sender and recipient sealed in | Sender, recipient, when it was sent and read, the key group, the key id, and the length in steps of 256 bytes |
-
-## Readable for the Server
+## What Is Stored
 
 | Data | Fields | Who has to read it |
 | --- | --- | --- |
@@ -23,6 +17,7 @@ Messages between neighbors are always encrypted ([ADR-008](./adr/008-encrypted-m
 | Visits | Name, home, gate, arrival and leaving, who let them in | The gate, administrators |
 | Watch list | Name, phone number, reason | The gate |
 | Contact settings | Phone number, and what a person wants to receive | Neighbors, if the person allows it |
+| Messages | Text, sender, recipient, when it was sent and read | The two people ([ADR-008](./adr/008-messages-on-the-server.md)) |
 | Neighbor ties | Who follows or blocks whom | The server, to apply it |
 | Posts and announcements | Title, text, author | Everybody |
 | Notifications | Kind, subject and times, no text | The person |
@@ -30,16 +25,9 @@ Messages between neighbors are always encrypted ([ADR-008](./adr/008-encrypted-m
 
 Visitors have no account and did not agree to anything. Their names, phone numbers and photos are the most sensitive readable data here.
 
-## Where End-to-End Encryption Does Not Apply
+## What Goes to an AI Model
 
-| Case | Why |
-| --- | --- |
-| Everything for the community | It is written for people other than its author, and those change with their duties |
-| The gate | It has to check a pass code that somebody says or shows |
-| Bills and reminders | The server calculates and sends them |
-| Reported messages | The reader copies the text into a ticket by choice |
-| The [assistant](./adr/010-assistant.md) for administrators | The model reads names, bills and tickets that it looks up. It is off unless the operator chooses a model. It never gets messages, photos, pass codes, phone numbers or the watch list, and nothing is stored |
-| Sign-in and administration | The server does these before anybody unlocks |
+The [assistant](./adr/010-assistant.md) for administrators is off unless the operator chooses a model. It looks up names, bills and tickets. It never gets messages, photos, pass codes, phone numbers or the watch list, and nothing is stored.
 
 ## How Long It Stays
 

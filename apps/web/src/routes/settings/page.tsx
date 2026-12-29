@@ -3,7 +3,6 @@ import { Page } from "@web/components/Layout/Page";
 import { PageHeader } from "@web/components/Layout/PageHeader";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { ContactSettings } from "@web/components/Settings/ContactSettings";
-import { MessageSettings } from "@web/components/Settings/MessageSettings";
 import { ProfileSettings } from "@web/components/Settings/ProfileSettings";
 import { PushSettings } from "@web/components/Settings/PushSettings";
 import { Section } from "@web/components/Settings/Section";
@@ -30,7 +29,6 @@ const SettingsPage: FC = () => {
         </Section>
         {isResident && <PushSettings />}
         {!isGate && <ContactSettings />}
-        {isResident && <MessageSettings />}
       </div>
     </Page>
   );

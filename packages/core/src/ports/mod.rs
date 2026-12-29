@@ -2,5 +2,4 @@
 
 pub mod accounts;
 pub mod clock;
-pub mod keys;
 pub mod logger;

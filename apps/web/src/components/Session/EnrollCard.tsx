@@ -4,7 +4,6 @@ import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Notice } from "@web/components/Notice/Notice";
 import { AuthCard } from "@web/components/Session/AuthCard";
 import { NewPasswordFields } from "@web/components/Session/NewPasswordFields";
-import { offerPassword } from "@web/encryption/vault";
 import { useAction } from "@web/hooks/useAction";
 import path from "@web/routes/path";
 import { passwordProblem } from "@web/session/password";
@@ -27,12 +26,11 @@ export const EnrollCard: FC = () => {
     if (!found) {
       run(async () => {
         const username = await enroll(enrollment, typed.password);
-        const session = await signIn(username, typed.password);
+        const token = await signIn(username, typed.password);
         // Whoever was signed in here makes room for the person of the link.
         clearToken();
-        offerPassword(session.password);
         navigate(path.home, { replace: true });
-        storeToken(session.token, username);
+        storeToken(token);
       });
     }
   };

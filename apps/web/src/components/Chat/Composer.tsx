@@ -1,7 +1,7 @@
 import { describeError } from "@web/api/client";
+import { sendMessage } from "@web/api/routes/community";
 import { LineIcon } from "@web/components/Icon/LineIcon";
 import { Notice } from "@web/components/Notice/Notice";
-import { sendText } from "@web/encryption/conversations";
 import { touch } from "@web/live/events";
 import { type FC, type FormEvent, useState } from "react";
 
@@ -10,11 +10,9 @@ const TEXT_MAX = 2_000;
 type ComposerProps = {
   userId: string;
   name: string;
-  /** The group of the newest message. */
-  latestGroup?: string;
 };
 
-export const Composer: FC<ComposerProps> = ({ userId, name, latestGroup }) => {
+export const Composer: FC<ComposerProps> = ({ userId, name }) => {
   const [text, setText] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string>();
@@ -28,12 +26,11 @@ export const Composer: FC<ComposerProps> = ({ userId, name, latestGroup }) => {
     setIsSending(true);
     setError(undefined);
     try {
-      await sendText(userId, written, latestGroup);
+      await sendMessage(userId, { body: written });
       setText("");
     } catch (reason) {
       setError(describeError(reason));
     }
-    // A refusal can come from a key that changed, which the conversation then shows.
     touch("messages");
     setIsSending(false);
   };

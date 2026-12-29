@@ -41,7 +41,7 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 
 | Requirement | State |
 | --- | --- |
-| Find neighbors and write to them | Done: `/api/directory` and `/api/conversations`. Messages are encrypted from device to device ([ADR-008](../adr/008-encrypted-messages.md)) |
+| Find neighbors and write to them | Done: `/api/directory` and `/api/conversations`. Only the two people see a message in the app ([ADR-008](../adr/008-messages-on-the-server.md)) |
 | Messages on by default, with opting out and blocking | Done: a message to somebody who blocked the sender or turned messages off is refused, not hidden |
 | Calls off by default | Done: "calls" shows the person's phone number to neighbors. Calls inside the app are deferred: not specified |
 | Community and resident posts | Done: `/api/posts` |
@@ -58,7 +58,7 @@ Every [requirement](./requirements.md) with what covers it. All of it can be don
 
 | From the designs | State |
 | --- | --- |
-| One search over everything | Done: `/api/search`, as far as each person may see. Messages are encrypted and stay out |
+| One search over everything | Done: `/api/search`, as far as each person may see. Messages are private and stay out |
 | Keyboard shortcuts | Done: press `?` for the list. Each person has those for their own pages |
 | Ask AI | Done, off by default: `/api/assistant` for administrators, once the server has a model ([ADR-010](../adr/010-assistant.md)). It only reads |
 | Calls inside the app | Left out. The gate rings again instead |
@@ -83,7 +83,6 @@ These were not specified. Each is one constant or setting.
 | Visitor records are kept 90 days | `VISITOR_RETENTION_DAYS` |
 | Notifications are kept 90 days | `packages/core/src/domains/notification/service.rs` |
 | Ten devices for each person are told by push, each until its session ends | `packages/core/src/domains/push/service.rs` |
-| Messages are locked again when the app is opened anew, unless a person keeps them unlocked in that browser | `apps/web/src/encryption/vault.ts` |
 | 20 messages a minute for each sender | `packages/core/src/domains/community/service.rs` |
 | Bills are due on day 10, without a late fee, with a reminder 2 days before. Administrators change all three | `packages/core/src/domains/billing/entities.rs` |
 | A due date is never in the past: bills issued after this month's due day are due next month | `packages/core/src/domains/billing/entities.rs` |

@@ -32,7 +32,6 @@ const config: RsbuildConfig = {
   },
   resolve: {
     alias: {
-      "@wasm": path.join(import.meta.dirname, "wasm"),
       "@web": path.join(import.meta.dirname, "src"),
       "@contracts": path.join(import.meta.dirname, "../../packages/contracts/ts"),
     },

@@ -34,8 +34,8 @@ pub trait CommunityRepository: Send + Sync {
     /// How many messages `sender_id` sent since `since`.
     async fn sent_since(&self, sender_id: Uuid, since: Timestamp) -> DomainResult<u32>;
 
-    /// Tells both people's open clients. `false` when there is a message with this id already.
-    async fn insert_message(&self, message: &Message) -> DomainResult<bool>;
+    /// Tells both people's open clients.
+    async fn insert_message(&self, message: &Message) -> DomainResult<()>;
 
     /// The last message with each person, latest first, without names.
     async fn conversations(

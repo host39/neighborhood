@@ -66,7 +66,7 @@ migrate first '' "$first_password"
 [[ $(report first first_readonly "$first_password" 'SHOW default_transaction_read_only') == on ]]
 report first first_readonly "$first_password" 'SELECT id, valid_until FROM passes'
 refuses 'permission denied' report first first_readonly "$first_password" 'SELECT code FROM passes'
-refuses 'permission denied' report first first_readonly "$first_password" 'SELECT sealed FROM messages'
+refuses 'permission denied' report first first_readonly "$first_password" 'SELECT body FROM messages'
 refuses 'permission denied' report first first_readonly "$first_password" 'SELECT id FROM auth.users'
 refuses 'permission denied for database' report second first_readonly "$first_password" 'SELECT 1'
 refuses 'permission denied for database' report first second_reporting "$second_password" 'SELECT 1'

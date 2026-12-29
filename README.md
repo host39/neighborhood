@@ -17,7 +17,7 @@ Neighborhood is a simple, self-hosted app for running a residential community, a
 - **Amenities**: a catalog of shared spaces and reservations.
 - **Help desk**: tickets that residents raise with the committee, assigned to whoever repairs it.
 - **Gate**: guest, delivery and recurring passes, and resident approval for unplanned visitors.
-- **Community**: a neighbor directory where residents choose who can contact them, end-to-end encrypted messages, posts, and quiet notification settings.
+- **Community**: a neighbor directory where residents choose who can contact them, messages, posts, and quiet notification settings.
 - **Finding things**: one search over what each person may see, keyboard shortcuts, and optional questions to an AI model of your choice for administrators.
 
 ---
@@ -41,9 +41,7 @@ Every workflow above works in the web app, on phones and computers. [What covers
 ## Quick Start
 
 ```bash
-make tools          # once: the wasm32 target and the wasm-bindgen command
 make setup          # install, copy .env.local files, start Postgres, migrate + seed
-make wasm           # the encryption of the web app
 make dev            # Postgres, API on :3000 + web on :4000
 ```
 
@@ -76,8 +74,6 @@ make dev-web        # web only on :4000
 | `make migrations` | Scaffold a migration pair (`name=create_widgets`) |
 | `make contracts` | Regenerate TypeScript bindings from the Rust contracts |
 | `pnpm db:stop` / `pnpm db:reset` | Stop or reset the Postgres container |
-| `make tools` | Install the wasm32 target and the `wasm-bindgen` command |
-| `make wasm` | Build the encryption of the web app to WebAssembly |
 | `make test` | Rust and TypeScript unit tests |
 | `make check` | Format, lint, type-check, run unit tests, and check dependency boundaries |
 | `make audit` | Dependency advisories, licenses, and sources by `deny.toml`, plus `pnpm audit --prod` (needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) and the network; the Security workflow runs the same) |
@@ -101,7 +97,6 @@ See [local checks](CLAUDE.md#local-checks) for Postgres and Bruno integration te
 | `packages/middleware` | `neighborhood-middleware` | CORS, error handler, request id, request logger |
 | `packages/assistant` | `neighborhood-assistant` | Client of an OpenAI-compatible language model |
 | `packages/push` | `neighborhood-push` | Web Push client: encryption, server key and delivery |
-| `packages/vault` | `neighborhood-vault` | Client side of encrypted messages, for the web app as WebAssembly |
 | `packages/logger` | `neighborhood-logger` | tracing subscriber (readable locally, JSON elsewhere) |
 | `packages/contracts` | `neighborhood-contracts` + `@neighborhood/contracts` | Shared DTOs: OpenAPI schemas, TypeScript bindings, Zod schemas |
 
@@ -121,10 +116,10 @@ See [docs/env.md](./docs/env.md) for the full reference. `make setup` copies `ap
 - **Contracts shared with the web app**: [docs/adr/004-contracts-and-type-sharing.md](./docs/adr/004-contracts-and-type-sharing.md)
 - **Migrations and seed**: [docs/adr/002-database-migrations-and-seed.md](./docs/adr/002-database-migrations-and-seed.md)
 - **Authentication**: [docs/adr/005-authentication-with-rsauth.md](./docs/adr/005-authentication-with-rsauth.md) and [roles and residency](./docs/adr/006-roles-and-residency.md)
-- **Encrypted messages**: [docs/adr/008-encrypted-messages.md](./docs/adr/008-encrypted-messages.md)
+- **Messages on the server**: [docs/adr/008-messages-on-the-server.md](./docs/adr/008-messages-on-the-server.md)
 - **Web app rather than Tauri**: [docs/adr/009-web-app-on-every-device.md](./docs/adr/009-web-app-on-every-device.md)
 - **Environment variables**: [docs/env.md](./docs/env.md)
-- **Data on the server**: [docs/server-data.md](./docs/server-data.md) (every stored field, and what encryption covers)
+- **Data on the server**: [docs/server-data.md](./docs/server-data.md) (every stored field, and who has to read it)
 - **OpenAPI / Swagger**: [docs/openapi.md](./docs/openapi.md)
 - [Deploy the API container](./docs/deployment-container.md) with PostgreSQL and a reverse proxy for TLS
 - [Agent instructions](./CLAUDE.md) for local commands, hooks, path rules and the shared DotMCP working agreement

@@ -628,9 +628,7 @@ export const messageResponseSchema = z.object({
   id: z.uuid(),
   senderId: z.uuid(),
   recipientId: z.uuid(),
-  groupId: z.uuid(),
-  kid: z.string(),
-  sealed: z.string(),
+  body: z.string(),
   createdAt: timestamp,
   readAt: timestamp.nullable(),
 }) satisfies z.ZodType<MessageResponse>;

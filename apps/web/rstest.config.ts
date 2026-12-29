@@ -6,7 +6,6 @@ export default defineConfig({
   plugins: [pluginReact()],
   resolve: {
     alias: {
-      "@wasm": new URL("./wasm", import.meta.url).pathname,
       "@web": new URL("./src", import.meta.url).pathname,
       "@contracts": new URL("../../packages/contracts/ts", import.meta.url).pathname,
     },

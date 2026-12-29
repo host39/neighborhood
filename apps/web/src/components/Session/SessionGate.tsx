@@ -11,14 +11,13 @@ import { EnrollCard } from "@web/components/Session/EnrollCard";
 import { RegisterCard } from "@web/components/Session/RegisterCard";
 import { SignInCard } from "@web/components/Session/SignInCard";
 import { AppLoading } from "@web/components/Suspense/AppLoading";
-import { connectVault, disconnectVault, leaveVault } from "@web/encryption/vault";
 import { useRemote } from "@web/hooks/useRemote";
 import { connectLive } from "@web/live/events";
 import { renewPush, turnOffPush } from "@web/live/push";
 import { log } from "@web/logging";
 import path from "@web/routes/path";
 import { type Session, SessionContext } from "@web/session/context";
-import { clearToken, readOwner, readToken, subscribeToken } from "@web/session/token";
+import { clearToken, readToken, subscribeToken } from "@web/session/token";
 import { type FC, type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 
@@ -70,21 +69,9 @@ const Waiting: FC<WaitingProps> = ({ title, children, onCheck, onSignOut }) => (
   </AuthCard>
 );
 
-/** Another account would come without what this browser knows about the neighbors' keys. */
-const WrongAccount: FC = () => (
-  <AuthCard title="Not Your Account">
-    <PageTitle page="Not Your Account" />
-    <p className="text-muted">
-      The server says that this session belongs to somebody else. Sign in again. If this happens
-      once more, ask the administrator before you write to anybody.
-    </p>
-    <Button onClick={leave}>Sign Out</Button>
-  </AuthCard>
-);
-
 /** Ends everything on this device that belongs to the person. */
 async function leave(): Promise<void> {
-  for (const end of [turnOffPush, leaveVault, () => signOut()]) {
+  for (const end of [turnOffPush, signOut]) {
     try {
       await end();
     } catch (reason) {
@@ -126,30 +113,20 @@ const SignedIn: FC<{ children: ReactNode }> = ({ children }) => {
     };
   }, [data, changed]);
 
-  const username = readOwner();
-  const isOwn = data?.user.username.toLowerCase() === username?.toLowerCase();
-  const userId = isOwn ? session?.user.id : undefined;
+  const userId = session?.user.id;
   const isResident = session?.isResident ?? false;
   useEffect(() => {
-    if (!userId || !username) {
+    if (!userId) {
       return;
     }
     if (isResident) {
-      connectVault(userId, username);
       renewPush();
     }
-    const disconnectLive = connectLive();
-    return () => {
-      disconnectLive();
-      disconnectVault();
-    };
-  }, [userId, username, isResident]);
+    return connectLive();
+  }, [userId, isResident]);
 
   if (!data) {
     return error ? <Unreachable error={error} onRetry={reload} /> : <AppLoading />;
-  }
-  if (!isOwn) {
-    return <WrongAccount />;
   }
   if (!session) {
     return (

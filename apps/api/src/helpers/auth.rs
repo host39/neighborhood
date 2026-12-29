@@ -9,7 +9,6 @@
 //! - [`SessionId`] names the session of a request, for what ends with it.
 //! - [`Session`] lets a stream ask again who the caller is, long after the guard ran.
 //! - [`Directory`] is core's `Accounts` port, through rsauth's service and never its tables.
-//! - [`Keyrings`] is core's `KeyGroups` port, through rsauth's sharing service.
 
 use std::sync::Arc;
 
@@ -19,22 +18,17 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use axum::routing::Router;
 use neighborhood_core::{
-    Account, Accounts, Actor, BoxError, DomainError, DomainResult, Duty, KeyGroups, Role,
-    TeamRepository,
+    Account, Accounts, Actor, BoxError, DomainError, DomainResult, Duty, Role, TeamRepository,
 };
 use neighborhood_database::{DbPool, Env};
 use neighborhood_middleware::{HttpError, method_not_allowed};
-use rsauth::{
-    AuthConfig, AuthError, AuthMethod, AuthService, AuthUser, GroupId, Principal, RsAuth,
-    SharingService,
-};
+use rsauth::{AuthConfig, AuthService, AuthUser, RsAuth};
 use utoipa_axum::router::OpenApiRouter;
 use uuid::Uuid;
 
 use crate::config::AppState;
 
 const ENCRYPTION_KEY: &str = "AUTH_ENCRYPTION_KEY";
-const VAULT: &str = "AUTH_VAULT";
 
 /// rsauth's settings, from its `AUTH_*` variables (documented in `docs/env.md`).
 #[derive(Clone, Debug)]
@@ -42,15 +36,12 @@ pub struct IdentityConfig(AuthConfig);
 
 impl IdentityConfig {
     /// Fails with the name of every variable that is invalid or has no effect. rsauth stores names in plain text without
-    /// `AUTH_ENCRYPTION_KEY`, so the key is required here. The vault is always on: messages
-    /// between neighbors need it (ADR-008).
+    /// `AUTH_ENCRYPTION_KEY`, so the key is required here.
     pub fn parse(env: &Env) -> Result<Self, Vec<String>> {
         if env.get(ENCRYPTION_KEY).is_none() {
             return Err(vec![ENCRYPTION_KEY.to_owned()]);
         }
-        let mut vars = env.vars().clone();
-        vars.insert(VAULT.to_owned(), "true".to_owned());
-        AuthConfig::parse(&vars).map(Self).map_err(|error| {
+        AuthConfig::parse(env.vars()).map(Self).map_err(|error| {
             let invalid = error.fields.into_iter().map(str::to_owned);
             let ignored = error.ignored.into_iter().map(|ignored| ignored.name);
             invalid.chain(ignored).collect()
@@ -99,14 +90,6 @@ impl Identity {
         Directory {
             accounts: Arc::clone(self.0.service()),
             duties,
-        }
-    }
-
-    /// Core's `KeyGroups` port.
-    pub fn key_groups(&self) -> Keyrings {
-        Keyrings {
-            accounts: Arc::clone(self.0.service()),
-            sharing: self.0.sharing().cloned(),
         }
     }
 
@@ -297,46 +280,6 @@ impl Accounts for Directory {
     }
 }
 
-/// The sharing groups of rsauth.
-#[derive(Clone)]
-pub struct Keyrings {
-    accounts: Arc<AuthService>,
-    sharing: Option<Arc<SharingService>>,
-}
-
-#[async_trait]
-impl KeyGroups for Keyrings {
-    async fn key(
-        &self,
-        group_id: Uuid,
-        sender: Uuid,
-        recipient: Uuid,
-    ) -> DomainResult<Option<String>> {
-        const FAILED: &str = "api.auth.key-group.failed";
-        let failed = |error| DomainError::internal(FAILED, error);
-        let sharing = self
-            .sharing
-            .as_ref()
-            .ok_or_else(|| DomainError::internal(FAILED, "the vault is off"))?;
-        let Some(user) = self.accounts.user(sender.into()).await.map_err(failed)? else {
-            return Ok(None);
-        };
-        // `membership` does not tell an invitation from somebody who left, so this reads the group
-        // as the sender sees it.
-        let sender = Principal::external(user.id, user.username, user.role, AuthMethod::Password);
-        let group = match sharing.group(&sender, GroupId::from(group_id), None).await {
-            Ok(view) => view.group,
-            Err(AuthError::NotFound { .. }) => return Ok(None),
-            Err(error) => return Err(failed(error)),
-        };
-        let writes = group
-            .member(sender.user_id)
-            .is_some_and(|member| member.accepted);
-        let reads = group.member(recipient.into()).is_some();
-        Ok((writes && reads).then(|| group.kid.as_str().to_owned()))
-    }
-}
-
 /// rsauth on in-memory fakes, for route tests without Postgres, and the client side of its
 /// password sign-in (OPAQUE).
 #[cfg(test)]
@@ -361,7 +304,6 @@ pub(crate) mod testing {
             AuthConfig::builder()
                 .public_url(SERVER)
                 .setup_token(SETUP_TOKEN)
-                .vault(true)
                 .opaque_setup(OPAQUE_SETUP)
                 .encryption(EncryptionConfig::new(ENCRYPTION_KEY).expect("a valid key"))
                 .build()

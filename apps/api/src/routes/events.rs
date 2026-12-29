@@ -125,7 +125,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::helpers::testing::{Community, Device, Person, app, id, register, request, send};
+    use crate::helpers::testing::{Community, Person, app, id, register, request, send};
 
     struct Open(BodyDataStream);
 
@@ -204,13 +204,10 @@ mod tests {
     #[ignore = "requires Postgres; see the local checks in CLAUDE.md"]
     async fn a_message_arrives_at_both_people(db: DbPool) {
         let c = Community::new(db).await;
-        let mut writer = Device::first(&c, &c.asha).await;
-        Device::first(&c, &c.ravi).await;
-        let group = writer.talk_to(&c, &c.asha, &c.ravi).await;
         let mut asha = Open::new(&c, &c.asha).await;
         let mut ravi = Open::new(&c, &c.ravi).await;
         let uri = format!("/api/conversations/{}", c.ravi.id);
-        c.post(&c.asha, &uri, writer.seal(&group, &c.ravi, "Hello"))
+        c.post(&c.asha, &uri, json!({ "body": "Hello" }))
             .await
             .data(StatusCode::CREATED);
         for (open, other) in [(&mut asha, c.ravi.id), (&mut ravi, c.asha.id)] {

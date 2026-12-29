@@ -56,28 +56,17 @@ pub struct MessageResponse {
     pub id: Uuid,
     pub sender_id: Uuid,
     pub recipient_id: Uuid,
-    /// The group of the two people whose key opens the text.
-    pub group_id: Uuid,
-    pub kid: String,
-    /// The encrypted text. Only the two people's devices can read it.
-    pub sealed: String,
+    pub body: String,
     pub created_at: Timestamp,
     pub read_at: Option<Timestamp>,
 }
 
-/// A message that the sender's device encrypted (ADR-008).
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "camelCase")]
 pub struct SendMessageRequest {
-    /// A new UUID from the device. Sending it again is refused with `MESSAGE_SENT`.
-    pub id: Uuid,
-    /// The sharing group of these two people.
-    pub group_id: Uuid,
-    /// The id of the group's current key.
-    pub kid: String,
-    /// base64url.
-    pub sealed: String,
+    /// At most 2,000 characters.
+    pub body: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
