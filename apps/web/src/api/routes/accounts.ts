@@ -30,19 +30,6 @@ export type Registration = {
   setupToken?: string;
 };
 
-/** A session, and what the password opens in the encryption of the account. */
-export type SignedIn = {
-  token: string;
-  password: PasswordKeys;
-};
-
-export type PasswordKeys = {
-  /** What opened the encryption until now. */
-  opens: string;
-  /** What has to open it from now on. The same, unless the password was registered again. */
-  stays: string;
-};
-
 const PEOPLE_PER_PAGE = 100;
 
 /** The password protocol comes with its own WebAssembly, so it loads when somebody needs it. */
@@ -68,8 +55,8 @@ export async function fetchMe(): Promise<UserResponse> {
   return (await apiFetch(API.accounts(authRoutes.me), userBodySchema)).data;
 }
 
-/** Signs in over OPAQUE. The password never leaves the browser. */
-export async function signIn(username: string, password: string): Promise<SignedIn> {
+/** Signs in over OPAQUE and answers the session token. The password never leaves the browser. */
+export async function signIn(username: string, password: string): Promise<string> {
   const client = await loadOpaque();
   const { clientLoginState, startLoginRequest } = client.startLogin({ password });
   const { data: step } = await apiFetch(
@@ -101,13 +88,14 @@ export async function signIn(username: string, password: string): Promise<Signed
   if (data.device) {
     storeDevice(username, data.device);
   }
-  const opens = login.exportKey;
-  const stays = data.rekey ? await rekey(data.rekey, data.token, password) : opens;
-  return { token: data.token, password: { opens, stays } };
+  if (data.rekey) {
+    await rekey(data.rekey, data.token, password);
+  }
+  return data.token;
 }
 
 /** Registers the same password again after the operator changed `AUTH_OPAQUE_SETUP`. */
-async function rekey(grant: string, token: string, password: string): Promise<string> {
+async function rekey(grant: string, token: string, password: string): Promise<void> {
   const client = await loadOpaque();
   const { clientRegistrationState, registrationRequest } = client.startRegistration({ password });
   const { data: step } = await apiFetch(
@@ -115,7 +103,7 @@ async function rekey(grant: string, token: string, password: string): Promise<st
     opaqueRegisterStartBodySchema,
     { ...post({ rekey: grant, registrationRequest }), token }
   );
-  const { registrationRecord, exportKey } = client.finishRegistration({
+  const { registrationRecord } = client.finishRegistration({
     clientRegistrationState,
     registrationResponse: step.registrationResponse,
     password,
@@ -124,7 +112,6 @@ async function rekey(grant: string, token: string, password: string): Promise<st
     ...post({ registration: step.registration, registrationRecord }),
     token,
   });
-  return exportKey;
 }
 
 export async function register(registration: Registration): Promise<SignInResponse> {
@@ -175,7 +162,7 @@ export async function changePassword(
   username: string,
   current: string,
   next: string
-): Promise<PasswordKeys> {
+): Promise<void> {
   const client = await loadOpaque();
   const { clientLoginState, startLoginRequest } = client.startLogin({ password: current });
   const { clientRegistrationState, registrationRequest } = client.startRegistration({
@@ -198,7 +185,7 @@ export async function changePassword(
   if (!login) {
     throw wrongPassword("The current password is wrong.");
   }
-  const { registrationRecord, exportKey } = client.finishRegistration({
+  const { registrationRecord } = client.finishRegistration({
     clientRegistrationState,
     registrationResponse: step.registrationResponse,
     password: next,
@@ -212,7 +199,6 @@ export async function changePassword(
       registrationRecord,
     })
   );
-  return { opens: login.exportKey, stays: exportKey };
 }
 
 export async function renameMe(displayName: string): Promise<UserResponse> {
@@ -220,9 +206,9 @@ export async function renameMe(displayName: string): Promise<UserResponse> {
   return (await apiFetch(API.accounts(authRoutes.me), userBodySchema, options)).data;
 }
 
-/** Ends the session of this browser, or the one of `token`. */
-export function signOut(token?: string): Promise<void> {
-  return apiSend(API.accounts(authRoutes.logout), { ...post(), token });
+/** Ends the session of this browser. */
+export function signOut(): Promise<void> {
+  return apiSend(API.accounts(authRoutes.logout), post());
 }
 
 /** Everyone with an account, by username. For administrators. */

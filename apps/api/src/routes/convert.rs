@@ -557,12 +557,10 @@ pub fn neighbor(neighbor: core::Neighbor) -> wire::NeighborResponse {
 
 pub fn message(message: core::Message) -> wire::MessageResponse {
     wire::MessageResponse {
-        id: message.content.id,
+        id: message.id,
         sender_id: message.sender_id,
         recipient_id: message.recipient_id,
-        group_id: message.content.group_id,
-        kid: message.content.kid,
-        sealed: message.content.sealed,
+        body: message.body,
         created_at: message.created_at,
         read_at: message.read_at,
     }

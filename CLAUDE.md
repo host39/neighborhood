@@ -14,7 +14,7 @@ Start with the [DotMCP development working agreement](https://github.com/atb00ke
 | Authentication | [RSAuth integration](.claude/rules/rsauth.md) in `apps/api/src/helpers/auth.rs`, and [roles and residency](docs/adr/006-roles-and-residency.md) |
 | Live updates and push | [ADR-007](docs/adr/007-live-news-and-push.md): `packages/database/src/news.rs`, `apps/api/src/helpers/{news,push}.rs` and `packages/push` |
 | Search and assistant | [ADR-010](docs/adr/010-assistant.md): `packages/core/src/domains/{search,assistant}` ask the other services as the caller, and `packages/assistant` is the model's client |
-| Encrypted messages | [ADR-008](docs/adr/008-encrypted-messages.md): `packages/vault` is the client side, `Keyrings` in `apps/api/src/helpers/auth.rs` the server's check |
+| Messages | [ADR-008](docs/adr/008-messages-on-the-server.md): readable for the server, shown only to their two people |
 | Product | [Requirements](docs/product/requirements.md) and [what covers each](docs/product/coverage.md) |
 | Database and runtime | [SQLx migrations](.claude/rules/migrations.md), [container deployment](docs/deployment-container.md) and [environment variables](docs/env.md) |
 | Logs and errors | [Structured logging](.claude/rules/structured-logging.md) and [error messages](.claude/skills/dotted-error-messages/SKILL.md) |
@@ -32,7 +32,7 @@ Select checks using [DotMCP's verification guidance](https://github.com/atb00ker
 | --- | --- |
 | Markdown, rules or skills | `pnpm check:markdown` and `pnpm exec markdownlint ".claude/**/*.md"` for hidden instructions. Verify changed links and examples. |
 | Rust | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `bash scripts/lint-rust-imports.sh`, `cargo test --workspace`, `pnpm boundaries` |
-| Web | `make wasm` (after `make tools`), `pnpm check:all`, `pnpm type-check`, `pnpm test`, `pnpm --filter @neighborhood/web build` |
+| Web | `pnpm check:all`, `pnpm type-check`, `pnpm test`, `pnpm --filter @neighborhood/web build` |
 | Contracts | `make contracts` regenerates `packages/contracts/ts/generated/`. Review new files, update the Zod validators and check API and web consumers. |
 | Database or API behavior | `bash scripts/with-env.sh apps/api/.env.local cargo test --workspace -- --ignored` runs PostgreSQL tests. `bash scripts/test-bruno.sh` runs API tests and can start the server. Verify that both use isolated fixtures first. |
 | Integrated workspace or dependency changes | `make check` formats files, runs lint, type checks, tests and boundaries. CI regenerates TypeScript bindings to check for drift. After a dependency change, `make audit` checks advisories, licenses and sources against [`deny.toml`](deny.toml); the Security workflow runs it too. |
@@ -50,7 +50,7 @@ After a Biome upgrade, run `pnpm biome migrate --write` if fields are deprecated
 - Notifications are saved in the transaction of what they announce. A neighbor's post tells only those who follow them.
 - What a client may hear at once goes through `News`, sent in the same transaction, with ids and no names.
 - No names, messages, codes or photos in logs, and none in the readonly role's grants (`SCHEMA_TABLES`).
-- The server never gets the text of a message. Encryption happens in `packages/vault`, with rsauth's functions only.
+- There is no end-to-end encryption. A message goes only to its two people: no route, search or look-up gives it to anybody else.
 - Services take the time from the `Clock` port, so tests can move it.
 - Before `1.0.0` there is no backward compatibility: delete old code, and edit the first migration instead of adding one.
 

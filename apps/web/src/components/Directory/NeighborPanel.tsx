@@ -2,7 +2,6 @@ import type { NeighborResponse } from "@neighborhood/contracts";
 import { setBlocked, setFollowed } from "@web/api/routes/community";
 import Button from "@web/components/Button/Button";
 import { Chat } from "@web/components/Chat/Chat";
-import { MessagesGate } from "@web/components/Encryption/MessagesGate";
 import { LineIcon } from "@web/components/Icon/LineIcon";
 import { PageTitle } from "@web/components/Layout/PageTitle";
 import { Avatar } from "@web/components/Lists/Avatar";
@@ -92,11 +91,7 @@ export const NeighborPanel: FC<NeighborPanelProps> = ({ userId, name, neighbor, 
       {neighbor && isResident && !neighbor.blocked && !neighbor.acceptsMessages && (
         <Notice tone="info">{name} does not take messages.</Notice>
       )}
-      {isResident && (
-        <MessagesGate>
-          <Chat userId={userId} name={name} accepts={canWrite(neighbor)} />
-        </MessagesGate>
-      )}
+      {isResident && <Chat userId={userId} name={name} accepts={canWrite(neighbor)} />}
       {isBlocking && (
         <FormDialog
           title={`Block ${name}?`}

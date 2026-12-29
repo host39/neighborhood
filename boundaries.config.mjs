@@ -7,8 +7,7 @@
 // `only` lists everything a crate may depend on, so a new dependency fails until it is approved.
 
 // Accounts and sign-in come from rsauth, through its `rsauth` facade only. `apps/api` uses it (in
-// `helpers/auth.rs`, which a test there checks), `packages/database` runs its migrations, and
-// `packages/vault` uses its client side.
+// `helpers/auth.rs`, which a test there checks), and `packages/database` runs its migrations.
 const RSAUTH_INNER = [
   "rsauth-axum",
   "rsauth-contracts",
@@ -109,25 +108,6 @@ export default {
         "axum",
         "sqlx",
         ...RSAUTH,
-      ],
-    },
-    {
-      name: "vault-client-only",
-      severity: "error",
-      comment: "packages/vault runs in the browser and shares nothing with the server",
-      from: "neighborhood-vault",
-      to: [
-        "neighborhood-api",
-        "neighborhood-contracts",
-        "neighborhood-core",
-        "neighborhood-database",
-        "neighborhood-logger",
-        "neighborhood-middleware",
-        "neighborhood-push",
-        "axum",
-        "sqlx",
-        "tokio",
-        ...RSAUTH_INNER,
       ],
     },
     {

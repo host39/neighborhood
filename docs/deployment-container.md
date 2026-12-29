@@ -76,11 +76,8 @@ On `SIGTERM` the server stops accepting connections, ends the live streams, give
 
 ## Web App
 
-The encryption is Rust compiled to WebAssembly, so the build needs Rust too. `make tools` installs the target and `wasm-bindgen`.
-
 ```bash
 pnpm install --frozen-lockfile
-make wasm
 PUBLIC_API_URL=https://api.example.com pnpm --filter @neighborhood/web build
 ```
 
@@ -93,7 +90,7 @@ Serve `apps/web/dist` from a static host over HTTPS. Browsers offer the camera, 
 - Compress HTML, JavaScript, CSS, SVG and `application/wasm`.
 - Add the web origin (`https://app.example.com`) to the API's `CORS_ALLOWED_ORIGINS`.
 
-Messages are opened in this app, so whoever can inject a script into it can read them. Send a Content Security Policy. The app needs no more than this, with the origin of your API:
+Whoever can inject a script into this app can read what the person sees. Send a Content Security Policy. The app needs no more than this, with the origin of your API:
 
 ```text
 default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://api.example.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

@@ -22,7 +22,7 @@ export const SearchResults: FC<SearchResultsProps> = ({ query, onOpen }) => {
   if (!isReady) {
     return (
       <p className="py-3 text-[13px] text-muted">
-        Type two letters or more. Messages are encrypted, so they are not searched.
+        Type two letters or more. Messages are not searched.
       </p>
     );
   }

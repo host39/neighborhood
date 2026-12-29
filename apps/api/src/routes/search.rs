@@ -25,7 +25,7 @@ pub struct SearchFilter {
 }
 
 /// Homes, neighbors, tickets, visitors, posts and amenities, each as far as the caller may list
-/// them. Messages are never searched: they are encrypted from device to device.
+/// them. Messages are never searched: they are private to two people.
 #[utoipa::path(
     get,
     path = "/search",

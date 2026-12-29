@@ -41,4 +41,4 @@ Administrators want to ask questions that no screen answers, such as which homes
 ## References
 
 - [ADR-006 - Roles and Residency](./006-roles-and-residency.md)
-- [ADR-008 - Encrypted Messages](./008-encrypted-messages.md)
+- [ADR-008 - Messages on the Server](./008-messages-on-the-server.md)

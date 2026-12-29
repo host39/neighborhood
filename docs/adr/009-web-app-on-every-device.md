@@ -22,14 +22,11 @@ We measured the production build with real workflows. Chromium ran at a phone's 
 | Check a pass, then let the visitor in | 0.4 s and 0.4 s |
 | The gate asks until the resident sees it | 0.6 s, and 0.8 s more for the photo |
 | The resident answers until the gate sees it | 0.3 s |
-| Send an encrypted message | 0.9 s |
-| Unlock messages with the password | 5.6 s |
 
 ## Decision
 
 - **Neighborhood is one web app for all three roles.** It can be installed from the browser on phones and computers, and hears of visitors by [push](./007-live-news-and-push.md) while it is closed.
 - **There is no Tauri app.** The web app is fast enough, and a shell would not make an action faster.
-- **Unlocking stays slow on purpose.** The time goes into turning the password into a key, which makes guessing it expensive. Whoever does not want to wait keeps messages unlocked in their own browser.
 - **Lists show no photos of visitors.** Loading them held up the form of the gate on a slow connection. The alert and the page of a visitor show them.
 
 ## Consequences
@@ -43,7 +40,6 @@ We measured the production build with real workflows. Chromium ran at a phone's 
 
 - On an iPhone, push only works after the app was added to the home screen.
 - The app needs a connection. It says so when the server does not answer, and keeps no records for later.
-- Whoever controls the web server controls the code that opens messages ([ADR-008](./008-encrypted-messages.md)). A signed app would make a change harder to hide.
 - The numbers come from a slowed-down computer, not from a real phone.
 
 ## Alternatives Considered

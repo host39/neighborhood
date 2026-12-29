@@ -281,16 +281,13 @@ CREATE TABLE neighbor_ties (
 );
 CREATE INDEX neighbor_ties_other_id_idx ON neighbor_ties (other_id, kind);
 
--- Encrypted on the sender's device, under the key of a group of the two people.
 CREATE TABLE messages (
   created_at   timestamptz NOT NULL,
   read_at      timestamptz,
   id           uuid        PRIMARY KEY,
   sender_id    uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
   recipient_id uuid        NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
-  group_id     uuid        NOT NULL,
-  kid          text        NOT NULL,
-  sealed       text        NOT NULL
+  body         text        NOT NULL
 );
 CREATE INDEX messages_sender_id_idx ON messages (sender_id, recipient_id, created_at, id);
 CREATE INDEX messages_recipient_id_idx ON messages (recipient_id, sender_id, created_at, id);

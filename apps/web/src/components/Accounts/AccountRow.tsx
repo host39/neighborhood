@@ -122,10 +122,7 @@ export const AccountRow: FC<AccountRowProps> = ({
           onSubmit={async () => onLink(await renewEnrollment(id))}
           onClose={close}
         >
-          <p>
-            {displayName} sets a new password with the link. To read their messages, they also need
-            their recovery key once. You cannot open their messages.
-          </p>
+          <p>{displayName} sets a new password with the link.</p>
         </FormDialog>
       )}
       {dialog === "disable" && (

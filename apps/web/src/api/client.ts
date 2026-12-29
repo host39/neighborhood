@@ -12,8 +12,6 @@ type RequestOptions = {
   /** Sent as JSON, or as it is when it is a `Blob`. */
   body?: unknown;
   signal?: AbortSignal;
-  /** A status that is an answer here and no failure worth a line in the log. */
-  expects?: number;
   /** Another session than the one of this browser. */
   token?: string | null;
 };
@@ -46,10 +44,6 @@ export function describeError(error: unknown): string {
     : "Something went wrong. Try again.";
 }
 
-export function hasCode(error: unknown, code: string): boolean {
-  return error instanceof ApiError && error.code === code;
-}
-
 /** What a proxy means when the server behind it is down or still starting. */
 const NO_ANSWER = [502, 503, 504];
 
@@ -67,7 +61,7 @@ async function readError(response: Response): Promise<ApiError> {
 
 async function send(
   path: string,
-  { method = "GET", body, signal, expects, token = readToken() }: RequestOptions
+  { method = "GET", body, signal, token = readToken() }: RequestOptions
 ) {
   const headers = new Headers();
   if (token) {
@@ -86,15 +80,13 @@ async function send(
 
   if (!response.ok) {
     const error = await readError(response);
-    if (error.status !== expects) {
-      log("warn", "web.api.request.failed", {
-        // The query can hold a name.
-        path: path.split("?", 1)[0],
-        status: error.status,
-        code: error.code,
-        requestId: error.requestId,
-      });
-    }
+    log("warn", "web.api.request.failed", {
+      // The query can hold a name.
+      path: path.split("?", 1)[0],
+      status: error.status,
+      code: error.code,
+      requestId: error.requestId,
+    });
     // Another sign-in may have replaced the token while this request was on its way.
     if (error.status === 401 && error.code === "UNAUTHORIZED" && token === readToken()) {
       clearToken();

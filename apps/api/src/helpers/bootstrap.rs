@@ -141,7 +141,6 @@ pub fn wire(
         Arc::new(SqlxCommunityRepository::new(db.clone())),
         residency.clone(),
         accounts.clone(),
-        Arc::new(identity.key_groups()),
         Arc::clone(&clock),
     ));
     let search = SearchService {

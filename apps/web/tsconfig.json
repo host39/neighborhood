@@ -2,7 +2,6 @@
   "compilerOptions": {
     "paths": {
       "@contracts/*": ["../../packages/contracts/ts/*"],
-      "@wasm/*": ["./wasm/*"],
       "@web/*": ["./src/*"]
     },
     "lib": ["DOM", "DOM.AsyncIterable", "ES2023"],
